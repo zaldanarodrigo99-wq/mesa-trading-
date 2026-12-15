@@ -60,6 +60,16 @@ textarea{width:100%;min-height:80px;resize:vertical}
 details summary{cursor:pointer;color:var(--mut);font-size:13px;margin-top:12px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--acc);color:#111;padding:10px 16px;border-radius:8px;font-weight:600;display:none;z-index:9}
 #err{display:none;padding:10px 16px;background:#3a1418;color:#ffb4b9;font-size:14px}
+.tabs{overflow-x:auto}.tabs button{flex:1 0 auto;padding:12px 10px}
+.card{background:var(--bg);border-radius:10px;padding:12px;margin:12px 0}
+.card .big{font:700 20px "Red Hat Display",sans-serif}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:8px 0;font-size:14px}.kv span{color:var(--mut)}
+td button{min-height:30px;padding:2px 10px;font-size:13px}
+@media(max-width:600px){header{padding:8px 12px;gap:6px 10px}header h1{display:none}#px{font-size:20px}.tfs{flex-wrap:nowrap;overflow-x:auto;width:100%}#chart{height:46vh;min-height:300px}.pane .pc{height:120px}#tape{padding:6px 12px}}
+#chat{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;padding:2px}
+.msg{padding:10px 12px;border-radius:10px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.cl{background:var(--bg)}.msg.me{background:#24314d;align-self:flex-end;max-width:88%}.msg.nt{color:var(--mut);font-size:12px;padding:2px 4px}
+.msg .card{margin:0;white-space:normal}
 </style>
 </head>
 <body>
@@ -82,18 +92,85 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;margin-top:12px}
   </section>
   <aside>
     <div class="tabs" role="tablist">
-      <button data-t="ind" class="on">Indicadores</button>
-      <button data-t="sig">Señales</button>
-      <button data-t="bt">Estrategias</button>
+      <button data-t="sig" class="on">Señal</button>
+      <button data-t="ind">Indicadores</button>
       <button data-t="ai">Claude</button>
+      <button data-t="pp">Papel</button>
+      <button data-t="al">Alertas</button>
+      <button data-t="bt">Estrategias</button>
     </div>
-    <div class="tab on" id="t-ind">
+    <div class="tab on" id="t-sig">
+      <div id="gauge"><span class="note">Señal de 4 temporalidades (15m, 1h, 4h, 1D)</span><b id="gl">Analizando…</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
+      <table><thead><tr><th>Temp.</th><th>Tendencia</th><th class="r">Consenso</th><th class="r">RSI</th><th class="r">ADX</th></tr></thead><tbody id="mtf"></tbody></table>
+      <div class="row"><label class="note"><input type="checkbox" id="auto"> Entradas automáticas: el sistema abre, sigue y cierra entradas solo</label></div>
+      <div id="prebox"></div>
+      <div id="autobox"></div>
+      <div id="plan"></div>
+      <h3>Soportes y resistencias (1h)</h3><div id="lvls" class="note"></div>
+      <div class="row"><button id="mtfgo">Actualizar</button><span class="note" id="mtft"></span></div>
+      <details><summary>Indicadores de la temporalidad del gráfico</summary>
+        <p class="note" id="gc2"></p>
+        <table><thead><tr><th>Indicador</th><th class="r">Valor</th><th class="r">Señal</th></tr></thead><tbody id="sigs"></tbody></table>
+      </details>
+      <p class="note">Señal calculada con reglas fijas: tendencia (EMA 50/200) y consenso de 23 indicadores en cada temporalidad, con más peso a 4h y 1D. Si las mayores van en contra, dice Esperar. El plan usa ATR y niveles reales. Ninguna señal garantiza ganancias: use siempre el stop.</p>
+    </div>
+    <div class="tab" id="t-ind">
       <h3>Sobre el precio</h3><div class="chk" id="ovl"></div>
       <h3>Osciladores (panel abajo)</h3><div class="chk" id="osl"></div>
     </div>
-    <div class="tab" id="t-sig">
-      <div id="gauge"><span class="note">Consenso técnico de la última vela cerrada</span><b id="gl">—</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
-      <table><thead><tr><th>Indicador</th><th class="r">Valor</th><th class="r">Señal</th></tr></thead><tbody id="sigs"></tbody></table>
+    <div class="tab" id="t-ai">
+      <p style="margin-top:0">Análisis gratis con su app de Claude, en dos pasos:</p>
+      <textarea id="q">Estudie todas las temporalidades de arriba hacia abajo (1D, 4h, 1h, 15m). Dígame si hay una operación con ventaja real ahora mismo: dirección, entrada, stop, dos objetivos y su nivel de confianza. Si no hay ventaja clara, dígame que espere y qué nivel o condición esperaría.</textarea>
+      <div class="row"><button id="share" class="on" style="flex:1">1. Enviar gráfico y datos a Claude</button></div>
+      <p class="note">Se abre el menú de compartir: elija la app de Claude. Van la imagen del gráfico y el análisis de las 4 temporalidades. El texto también queda copiado, por si la app solo recibe la imagen: en ese caso mantenga presionado el cuadro de mensaje y toque Pegar.</p>
+      <div class="row"><button id="pastebtn" class="on" style="flex:1">2. Pegar respuesta de Claude y dibujar</button></div>
+      <p class="note">En Claude, copie la respuesta completa (botón de copiar debajo del mensaje), vuelva aquí y toque el paso 2. La página lee la operación y la dibuja en el gráfico.</p>
+      <div id="aisig"></div>
+      <details><summary>Si el paso 2 no pega solo</summary>
+        <textarea id="paste" placeholder="Pegue aquí la respuesta de Claude"></textarea>
+        <div class="row"><button id="parse">Leer señal y dibujar</button><button id="copy">Solo copiar el texto</button><a href="https://claude.ai/new" target="_blank" rel="noopener" class="note">Abrir claude.ai</a></div>
+      </details>
+      <details><summary>Chat dentro de la página (requiere clave de API de pago)</summary>
+        <div id="chat"><div class="msg cl">Con una clave de API puede conversar con Claude aquí mismo y él dibuja las entradas solo.</div></div>
+        <div class="row"><button id="quick">Analizar y buscar entrada</button><label class="note"><input type="checkbox" id="img" checked> Enviar imagen</label></div>
+        <div class="row"><textarea id="msgin" rows="2" placeholder="Pregúntele a Claude…" style="flex:1;min-height:48px"></textarea><button id="send">Enviar</button></div>
+        <div class="row"><button id="clear">Nueva conversación</button><span class="note" id="cost"></span></div>
+        <details id="cfg"><summary>Clave de API</summary>
+          <div class="row"><input id="key" type="password" placeholder="Clave sk-ant-…" style="flex:1" autocomplete="off"></div>
+          <div class="row"><select id="model" style="flex:1" aria-label="Modelo"><option value="claude-opus-5-5">Claude Opus 5.5</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5</option></select></div>
+          <p class="note">Se crea en console.anthropic.com y se paga por uso, aparte de la suscripción de Claude.</p>
+        </details>
+      </details>
+      <div id="ans"></div>
+    </div>
+    <div class="tab" id="t-pp">
+      <div class="stats" id="pst"></div>
+      <div class="params">
+        <label>Lado<select id="pside"><option value="1">Compra (largo)</option><option value="-1">Venta (corto)</option></select></label>
+        <label>Monto (USDT)<input id="pamt" type="number" step="any" value="1000"></label>
+        <label>Stop<input id="psl" type="number" step="any" placeholder="opcional"></label>
+        <label>Objetivo<input id="ptp" type="number" step="any" placeholder="opcional"></label>
+      </div>
+      <div class="row"><button id="puse">Usar plan de la señal</button><button id="popen" class="on">Abrir operación</button></div>
+      <h3>Abiertas</h3><table><tbody id="ppos"></tbody></table>
+      <h3>Historial</h3><table><tbody id="phist"></tbody></table>
+      <div class="row"><button id="preset">Reiniciar cuenta (10.000 USDT)</button></div>
+      <p class="note">Dinero ficticio, precio real de Binance, comisión 0,1% por lado. Los stops y objetivos se revisan mientras la página esté abierta.</p>
+    </div>
+    <div class="tab" id="t-al">
+      <div class="params">
+        <label>Tipo<select id="atype"><option value="up">Precio sube a</option><option value="dn">Precio baja a</option><option value="sig">Nueva señal Largo o Corto</option></select></label>
+        <label>Precio<input id="aval" type="number" step="any"></label>
+      </div>
+      <div class="row"><button id="aadd" class="on">Crear alerta</button><button id="anot">Activar notificaciones</button></div>
+      <table><tbody id="alist"></tbody></table>
+      <p class="note">Las alertas suenan y avisan mientras la página esté abierta (puede dejarla en segundo plano). Se crean para el par que está viendo.</p>
+      <h3>Telegram</h3>
+      <div id="tgst" class="note"></div>
+      <div class="params"><label>Token del bot<input id="tgtok" type="password" placeholder="123456:ABC…" autocomplete="off"></label><label>ID del chat<input id="tgchat" placeholder="se llena solo"></label></div>
+      <div class="row"><button id="tgcon" class="on">Conectar</button><button id="tgtest">Enviar prueba</button></div>
+      <div class="row"><label class="note"><input type="checkbox" id="tgpre"> Pre-avisos: escenario esperado antes de una posible entrada</label></div>
+      <p class="note">A Telegram le llegan los pre-avisos, las entradas automáticas, sus cierres y todas las alertas, mientras la página esté abierta.</p>
     </div>
     <div class="tab" id="t-bt">
       <div class="row"><select id="strat" style="flex:1" aria-label="Estrategia"></select></div>
@@ -102,17 +179,6 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;margin-top:12px}
       <div class="stats" id="stats"></div>
       <p class="note">Solo compras (spot). La señal se evalúa al cierre de la vela y se entra en la apertura de la siguiente, sin mirar al futuro. Resultados pasados no garantizan resultados futuros.</p>
       <table><thead><tr><th>Entrada</th><th>Salida</th><th class="r">Resultado</th></tr></thead><tbody id="trades"></tbody></table>
-    </div>
-    <div class="tab" id="t-ai">
-      <p class="note" style="margin-top:0">Arma un informe con el precio, los 30 indicadores, el consenso y el último backtest, listo para Claude.</p>
-      <textarea id="q">Deme su lectura del mercado: tendencia, soportes y resistencias, escenarios alcista y bajista con niveles de invalidación, y cómo gestionaría el riesgo.</textarea>
-      <div class="row"><button id="copy" class="on">Copiar para Claude</button><a href="https://claude.ai/new" target="_blank" rel="noopener" class="note">Abrir claude.ai</a></div>
-      <details><summary>Preguntar directo desde aquí (API de Anthropic, opcional)</summary>
-        <div class="row"><input id="key" type="password" placeholder="Clave sk-ant-…" style="flex:1" autocomplete="off"></div>
-        <div class="row"><input id="model" value="claude-sonnet-5-5" style="flex:1" aria-label="Modelo"><button id="ask">Preguntar</button></div>
-        <p class="note">La clave se guarda solo en este navegador. La API cobra por uso; copiar y pegar en claude.ai no cuesta extra.</p>
-      </details>
-      <div id="ans"></div>
     </div>
   </aside>
 </main>
@@ -229,6 +295,34 @@ function backtest(B,sig,fee){
     const m=pos?eq*B[i+1].close/pos.px*(1-fee)**2:eq;peak=Math.max(peak,m);mdd=Math.max(mdd,1-m/peak);curve.push({time:B[i+1].time,value:m})}
   const last=curve.length?curve[curve.length-1].value:1,w=trades.filter(t=>t.r>0),gw=w.reduce((a,t)=>a+t.r,0),gl=-trades.filter(t=>t.r<=0).reduce((a,t)=>a+t.r,0);
   return{trades,curve,open:pos,ret:last-1,bh:B.length>1?B[B.length-1].close/B[1].open-1:0,mdd,win:trades.length?w.length/trades.length:0,pf:gl?gw/gl:gw?Infinity:0}}
+
+function scenario(L,d){const t4=L[2].a.trend,t1=L[3].a.trend,dir=t4&&t4===t1?t4:0;if(!dir||dir*d.v<.1||d.dir===-dir)return null;
+  const a=L[1].a,px=a.close,atr=a.atr,e21=a.R.ema21[a.i];if(!atr||e21==null)return null;
+  const ext=dir*(px-e21)>1.5*atr||(dir>0?a.rsi>70:a.rsi<30);if(d.dir&&!ext)return null;
+  const lv=dir>0?a.lv.sup:a.lv.res,s0=lv.find(l=>dir*(px-l.p)>.2*atr),zone=s0?(dir>0?Math.max(s0.p,e21<px?e21:s0.p):Math.min(s0.p,e21>px?e21:s0.p)):e21;
+  const br=(dir>0?a.lv.res:a.lv.sup)[0],stop=zone-dir*1.2*atr,far=(dir>0?a.lv.res:a.lv.sup).find(l=>dir*(l.p-zone)>2.5*atr),tp0=far?far.p:zone+dir*3*atr,tp=dir>0?Math.max(tp0,px):Math.min(tp0,px);
+  return{dir,px,zone,brk:br?br.p:null,e21,stop,tp,v:d.v,ext}}
+/* ---------- análisis multi-temporalidad ---------- */
+function levels(B,R,k=4){const n=B.length,atr=R.atr[n-2]||0,piv=[];
+  for(let i=Math.max(k,n-300);i<n-k-1;i++){let hi=true,lo=true;
+    for(let j=1;j<=k;j++){if(B[i].high<=B[i-j].high||B[i].high<B[i+j].high)hi=false;if(B[i].low>=B[i-j].low||B[i].low>B[i+j].low)lo=false}
+    if(hi)piv.push(B[i].high);if(lo)piv.push(B[i].low)}
+  piv.sort((a,b)=>a-b);const cl=[];
+  for(const p of piv){const c=cl[cl.length-1];if(c&&p-c.hi<=atr*.6){c.hi=p;c.sum+=p;c.n++}else cl.push({hi:p,sum:p,n:1})}
+  const px=B[n-1].close,lv=cl.map(c=>({p:c.sum/c.n,n:c.n}));
+  return{sup:lv.filter(l=>l.p<px).sort((a,b)=>b.p-a.p).slice(0,3),res:lv.filter(l=>l.p>px).sort((a,b)=>a.p-b.p).slice(0,3)}}
+function analyze(B){const R=calc(B),i=B.length-2,c=R.close[i],e50=R.ema50[i],e200=R.ema200[i];
+  const trend=e200==null?(e50==null?0:Math.sign(c-e50)):(c>e200&&e50>e200?1:c<e200&&e50<e200?-1:0);
+  return{R,i,score:score(R,i),trend,adx:R.adx[i],rsi:R.rsi[i],atr:R.atr[i],macd:R.macdH[i],st:R.stDir[i],close:B[B.length-1].close,lv:levels(B,R)}}
+function mtfDecision(L){let s=0,w=0;for(const x of L){s+=x.w*(.5*x.a.score+.5*x.a.trend);w+=x.w}
+  const v=w?s/w:0;let dir=v>=.3?1:v<=-.3?-1:0,why=dir?'':'No hay suficiente acuerdo entre temporalidades.';
+  if(dir&&L.some(x=>x.w>=3&&x.a.trend===-dir)){dir=0;why='Las temporalidades mayores van en contra.'}
+  return{v,dir,conf:Math.round(Math.min(1,Math.abs(v))*100),why}}
+function tradePlan(dir,a){if(!dir||!a.atr)return null;const px=a.close,atr=a.atr;let stop;
+  if(dir>0){const s=a.lv.sup.find(l=>l.p<px-.3*atr);stop=s?Math.max(s.p-.3*atr,px-3*atr):px-1.5*atr;stop=Math.min(stop,px-atr)}
+  else{const r=a.lv.res.find(l=>l.p>px+.3*atr);stop=r?Math.min(r.p+.3*atr,px+3*atr):px+1.5*atr;stop=Math.max(stop,px+atr)}
+  const risk=Math.abs(px-stop),tp1=px+dir*1.5*risk,far=(dir>0?a.lv.res:a.lv.sup).find(l=>dir*(l.p-tp1)>0),tp2=far?far.p:px+dir*3*risk;
+  return{dir,entry:px,stop,tp1,tp2,rr:Math.abs(tp2-px)/risk}}
 </script>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
@@ -260,7 +354,7 @@ const OSC=[
   ['mom','Momentum 10',[['mom','#a3e635']],[0]],['cmf','Chaikin MF 20',[['cmf','#38bdf8','hist']],[0]],['ao','Awesome Osc.',[['ao','#16c784','hist']],[0]],
   ['trix','TRIX 15',[['trix','#e879f9']],[0]]];
 
-const S={sym:store.get('sym','BTCUSDT'),tf:store.get('tf','1h'),B:[],R:null,ws:null,ov:{},panes:[],bt:null,on:store.get('on',{ovl:['ema21','ema50','bb'],osc:['rsi','macd']})};
+const S={px:{},mtf:null,plan:null,planLines:[],alerts:store.get('alerts',[]),paper:store.get('paper',{cash:10000,pos:[],hist:[]}),sym:store.get('sym','BTCUSDT'),tf:store.get('tf','1h'),B:[],R:null,ws:null,ov:{},panes:[],bt:null,on:store.get('on',{ovl:['ema21','ema50','bb'],osc:['rsi','macd']})};
 const cv=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 const base=()=>({autoSize:true,layout:{background:{color:'transparent'},textColor:cv('--mut'),fontFamily:'Red Hat Text, system-ui'},grid:{vertLines:{color:cv('--grid')},horzLines:{color:cv('--grid')}},rightPriceScale:{borderVisible:false,minimumWidth:78},timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false},crosshair:{mode:0}});
 const fmt=x=>x==null||!isFinite(x)?'—':x.toLocaleString('es',{maximumFractionDigits:Math.abs(x)>=100?2:Math.abs(x)>=1?3:6});
@@ -335,13 +429,13 @@ async function load(){
     let all=[],end='';
     for(let k=0;k<2;k++){const r=await fetch(`${API}/klines?symbol=${S.sym}&interval=${S.tf}&limit=1000${end}`);if(!r.ok)throw new Error(r.status===400?'Par no encontrado en Binance: '+S.sym:'Binance respondió '+r.status);
       const d=await r.json();all=d.concat(all);if(d.length<1000)break;end='&endTime='+(d[0][0]-1)}
-    const seen=new Map();for(const k of all)seen.set(k[0],k);S.B=[...seen.values()].sort((x,y)=>x[0]-y[0]).map(toBar);recalc(true);initPanes();stream();
+    const seen=new Map();for(const k of all)seen.set(k[0],k);S.B=[...seen.values()].sort((x,y)=>x[0]-y[0]).map(toBar);recalc(true);initPanes();stream();S.px[S.sym]=S.B[S.B.length-1].close;refreshMarkers();showAuto();runMTF();
   }catch(e){err('No se pudieron traer los datos. '+e.message);$('#live').textContent='sin conexión'}}
 function recalc(first){
   S.R=calc(S.B);
   candles.setData(S.B);vol.setData(S.B.map(b=>({time:b.time,value:b.volume,color:(b.close>=b.open?cv('--up'):cv('--dn'))+'55'})));
   for(const id in S.ov)paint(S.ov[id]);for(const p of S.panes)if(p.id!=='eq')paint(p.lines);
-  if(first){main.timeScale().setVisibleLogicalRange({from:S.B.length-160,to:S.B.length+5});S.bt=null;candles.setMarkers([]);toggleOsc('eq',false);$('#stats').innerHTML='';$('#trades').innerHTML=''}
+  if(first){for(const l of S.planLines)candles.removePriceLine(l);S.planLines=[];S.aiPlan=null;$('#aisig').innerHTML='';main.timeScale().setVisibleLogicalRange({from:S.B.length-160,to:S.B.length+5});S.bt=null;S.btMk=[];refreshMarkers();toggleOsc('eq',false);$('#stats').innerHTML='';$('#trades').innerHTML=''}
   sigs();head()}
 function head(){const b=S.B[S.B.length-1];if(!b)return;const p=S.B.find(x=>x.time>=b.time-86400)||S.B[0];const ch=b.close/p.open-1;
   $('#px').textContent=fmt(b.close);$('#chg').textContent=pct(ch)+' 24h';$('#chg').className=ch>=0?'up':'dn';document.title=`${fmt(b.close)} ${S.sym} · Mesa de trading`}
@@ -352,7 +446,7 @@ function stream(){
   ws.onclose=()=>{$('#live').textContent='reconectando…';setTimeout(()=>{if(S.ws===ws)stream()},3000)};
   ws.onmessage=e=>{const k=JSON.parse(e.data).k;const bar=toBar([k.t,k.o,k.h,k.l,k.c,k.v]);const last=S.B[S.B.length-1];
     if(last&&bar.time===last.time)S.B[S.B.length-1]=bar;else if(!last||bar.time>last.time)S.B.push(bar);else return;
-    candles.update(bar);vol.update({time:bar.time,value:bar.volume,color:(bar.close>=bar.open?cv('--up'):cv('--dn'))+'55'});head();
+    S.px[S.sym]=bar.close;onPrice(S.sym,bar.close);candles.update(bar);vol.update({time:bar.time,value:bar.volume,color:(bar.close>=bar.open?cv('--up'):cv('--dn'))+'55'});head();
     if(k.x)recalc(false)}}
 async function tape(){
   try{const r=await fetch(`${API}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(PAIRS))}`);const d=await r.json();
@@ -362,9 +456,7 @@ async function tape(){
 // señales
 function sigs(){
   const i=S.B.length-2;if(i<1)return;const list=signalsAt(S.R,i),sc=score(S.R,i);
-  const lab=sc>=.5?'Compra fuerte':sc>=.15?'Compra':sc<=-.5?'Venta fuerte':sc<=-.15?'Venta':'Neutral';
-  $('#gl').textContent=lab;$('#gl').className=sc>=.15?'up':sc<=-.15?'dn':'';$('#gi').style.left=(50+sc*50)+'%';
-  const n=s=>list.filter(x=>x.s===s).length;$('#gc').textContent=`${n(1)} compra · ${n(0)} neutral · ${n(-1)} venta`;
+  const n=s=>list.filter(x=>x.s===s).length;$('#gc2').textContent=`${S.tf}: consenso ${(sc*100).toFixed(0)} · ${n(1)} compra · ${n(0)} neutral · ${n(-1)} venta`;
   $('#sigs').innerHTML=list.map(x=>`<tr><td>${esc(x.name)}</td><td class="r">${esc(fmt(x.v))}</td><td class="r ${x.s>0?'up':x.s<0?'dn':'mut'}">${x.s==null?'—':x.s>0?'Compra':x.s<0?'Venta':'Neutral'}</td></tr>`).join('')}
 
 // backtest
@@ -377,45 +469,277 @@ function runBT(){
   $('#trades').innerHTML=r.trades.slice(-15).reverse().map(t=>`<tr><td>${esc(when(t.t0))}</td><td>${esc(when(t.t1))}</td><td class="r ${t.r>=0?'up':'dn'}">${pct(t.r)}</td></tr>`).join('')+(r.open?`<tr><td>${esc(when(r.open.t0))}</td><td>abierta</td><td class="r mut">—</td></tr>`:'');
   const mk=[];for(const t of r.trades){mk.push({time:t.t0,position:'belowBar',color:cv('--up'),shape:'arrowUp',text:'C'},{time:t.t1,position:'aboveBar',color:cv('--dn'),shape:'arrowDown',text:'V'})}
   if(r.open)mk.push({time:r.open.t0,position:'belowBar',color:cv('--up'),shape:'arrowUp',text:'C'});
-  candles.setMarkers(mk.sort((a,b)=>a.time-b.time));
+  S.btMk=mk;refreshMarkers();
   toggleOsc('eq',true)}
 
 // Claude
 function report(){
-  const i=S.B.length-2,R=S.R,b=S.B[S.B.length-1],list=signalsAt(R,i),sc=score(R,i);
-  const g=k=>fmt(R[k][i]);
-  const last=S.B.slice(-40,-1).map(x=>`${when(x.time)} O:${fmt(x.open)} H:${fmt(x.high)} L:${fmt(x.low)} C:${fmt(x.close)} V:${fmt(x.volume)}`).join('\n');
-  const hi=Math.max(...S.B.slice(-200).map(x=>x.high)),lo=Math.min(...S.B.slice(-200).map(x=>x.low));
-  let t=`Usted es un analista técnico de mercados cripto. Responda en español, trato de usted, claro y directo. No es asesoría financiera: dé escenarios con probabilidades aproximadas y niveles concretos.
+  const b=S.B[S.B.length-1];
+  let t=`Usted es un trader profesional y analista técnico de cripto. Responda en español, trato de usted, claro y directo. Si viene una imagen adjunta, es el gráfico actual. Sea exigente: solo proponga una operación si hay confluencia real entre temporalidades y una relación riesgo/beneficio de al menos 1,5. Si no, diga ESPERAR. No es asesoría financiera.
 
-MERCADO: ${S.sym} en Binance, temporalidad ${S.tf}. Precio actual ${fmt(b.close)}. Rango de las últimas 200 velas: ${fmt(lo)} – ${fmt(hi)}.
-
-INDICADORES (última vela cerrada):
-- Medias: SMA20 ${g('sma20')}, SMA50 ${g('sma50')}, SMA200 ${g('sma200')}, EMA9 ${g('ema9')}, EMA21 ${g('ema21')}, EMA50 ${g('ema50')}, EMA200 ${g('ema200')}, Hull21 ${g('hma21')}, VWAP ${g('vwap')}
-- Bandas: Bollinger ${g('bbL')} / ${g('bbM')} / ${g('bbU')}; Keltner ${g('kcL')} / ${g('kcU')}; Donchian ${g('dcL')} / ${g('dcU')}
-- Ichimoku: Tenkan ${g('tenkan')}, Kijun ${g('kijun')}, Senkou A ${g('spanA')}, Senkou B ${g('spanB')}
-- Supertrend: ${R.stDir[i]===1?'alcista':'bajista'}; Parabolic SAR ${g('psar')} (${R.psarUp[i]?'debajo del precio':'encima del precio'})
-- RSI ${g('rsi')}; MACD ${g('macd')} señal ${g('macdS')} hist ${g('macdH')}; Estocástico K ${g('stK')} D ${g('stD')}; StochRSI K ${g('srK')} D ${g('srD')}
-- CCI ${g('cci')}; Williams %R ${g('wr')}; ADX ${g('adx')} (+DI ${g('pdi')}, -DI ${g('mdi')}); ATR ${g('atr')}; MFI ${g('mfi')}; CMF ${g('cmf')}; ROC ${g('roc')}; Momentum ${g('mom')}; AO ${g('ao')}; TRIX ${g('trix')}; OBV ${g('obv')}
-
-CONSENSO TÉCNICO: ${(sc*100).toFixed(0)} sobre 100 (${list.filter(x=>x.s===1).length} compra, ${list.filter(x=>x.s===0).length} neutral, ${list.filter(x=>x.s===-1).length} venta).
-${list.map(x=>`  ${x.name}: ${x.s==null?'sin dato':x.s>0?'compra':x.s<0?'venta':'neutral'}`).join('\n')}
+MERCADO: ${S.sym} (Binance spot). Precio actual ${fmt(b.close)}. Hora local ${new Date().toLocaleString('es')}.
 `;
-  if(S.bt)t+=`\nÚLTIMO BACKTEST: ${S.bt.name} ${JSON.stringify(S.bt.p)} → retorno ${pct(S.bt.ret)} vs comprar y mantener ${pct(S.bt.bh)}, ${S.bt.trades.length} operaciones, acierto ${(S.bt.win*100).toFixed(0)}%, caída máxima ${(S.bt.mdd*100).toFixed(1)}%.\n`;
-  t+=`\nÚLTIMAS 39 VELAS:\n${last}\n\nPREGUNTA: ${$('#q').value.trim()}`;
-  return t}
-$('#copy').onclick=async()=>{if(!S.R)return;try{await navigator.clipboard.writeText(report());toast('Copiado. Péguelo en Claude.')}catch{const a=$('#ans');a.style.display='block';a.textContent=report();toast('Seleccione el texto de abajo y cópielo')}};
-$('#key').value=store.get('key','');$('#model').value=store.get('model','claude-sonnet-5-5');
-$('#ask').onclick=async()=>{
-  const key=$('#key').value.trim(),model=$('#model').value.trim();if(!key){toast('Ingrese su clave de API');return}if(!S.R)return;
-  store.set('key',key);store.set('model',model);
-  const a=$('#ans');a.style.display='block';a.textContent='Claude está analizando…';$('#ask').disabled=true;
-  try{const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model,max_tokens:2500,messages:[{role:'user',content:report()}]})});
-    const j=await r.json();a.textContent=r.ok?(j.content||[]).map(x=>x.text||'').join(''):'Error: '+(j.error&&j.error.message||r.status)}
-  catch(e){a.textContent='No se pudo contactar a Claude: '+e.message}
-  $('#ask').disabled=false};
+  if(S.mtf){
+    for(const x of S.mtf.L){const a=x.a,R=a.R,i=a.i,g=k=>fmt(R[k][i]);
+      t+=`
+=== ${x.tf} ===
+Tendencia (EMA50/200): ${a.trend>0?'alcista':a.trend<0?'bajista':'lateral'} · consenso de 23 indicadores ${(a.score*100).toFixed(0)}/100
+Medias: EMA9 ${g('ema9')} EMA21 ${g('ema21')} EMA50 ${g('ema50')} EMA200 ${g('ema200')} SMA200 ${g('sma200')} VWAP ${g('vwap')}
+Bollinger ${g('bbL')}/${g('bbM')}/${g('bbU')} · Donchian ${g('dcL')}/${g('dcU')} · Ichimoku Tenkan ${g('tenkan')} Kijun ${g('kijun')} SpanA ${g('spanA')} SpanB ${g('spanB')}
+Supertrend ${a.st===1?'alcista':'bajista'} · SAR ${R.psarUp[i]?'debajo':'encima'} · RSI ${g('rsi')} · MACD ${g('macd')}/${g('macdS')} hist ${g('macdH')} · Estoc ${g('stK')}/${g('stD')} · StochRSI ${g('srK')}
+ADX ${g('adx')} (+DI ${g('pdi')} −DI ${g('mdi')}) · ATR ${g('atr')} · MFI ${g('mfi')} · CMF ${g('cmf')} · OBV ${g('obv')} · CCI ${g('cci')} · W%R ${g('wr')}
+Soportes: ${a.lv.sup.map(l=>fmt(l.p)+' ('+l.n+' toques)').join(', ')||'—'} · Resistencias: ${a.lv.res.map(l=>fmt(l.p)+' ('+l.n+' toques)').join(', ')||'—'}
+Últimas 12 velas (O/H/L/C): ${x.B.slice(-13,-1).map(c=>`${fmt(c.open)}/${fmt(c.high)}/${fmt(c.low)}/${fmt(c.close)}`).join(' | ')}
+`}
+    const d=S.mtf.d;t+=`
+SEÑAL DEL SISTEMA: ${d.dir>0?'LARGO':d.dir<0?'CORTO':'ESPERAR'} (puntaje ${(d.v*100).toFixed(0)}/100). ${d.why}`;
+    if(S.plan)t+=` Plan sugerido: entrada ${fmt(S.plan.entry)}, stop ${fmt(S.plan.stop)}, objetivo 1 ${fmt(S.plan.tp1)}, objetivo 2 ${fmt(S.plan.tp2)}.`;
+  }
+  if(S.bt)t+=`\nÚLTIMO BACKTEST (${S.tf}): ${S.bt.name} ${JSON.stringify(S.bt.p)} → retorno ${pct(S.bt.ret)} vs comprar y mantener ${pct(S.bt.bh)}, ${S.bt.trades.length} operaciones, acierto ${(S.bt.win*100).toFixed(0)}%, caída máxima ${(S.bt.mdd*100).toFixed(1)}%.`;
+  t+=`
 
-tape();setInterval(tape,60000);load();
+PREGUNTA: ${$('#q').value.trim()}
+
+Estructure su respuesta así: 1) Lectura de cada temporalidad en una o dos líneas, 2) Confluencias y contradicciones, 3) Operación propuesta o por qué esperar, 4) Gestión del riesgo (tamaño de posición para arriesgar 1% de la cuenta).
+Termine con UNA línea final que sea solo este JSON, sin texto alrededor:
+{"direccion":"LARGO|CORTO|ESPERAR","entrada":0,"stop":0,"objetivo1":0,"objetivo2":0,"confianza":0,"resumen":"una frase"}`;
+  return t}
+$('#copy').onclick=async()=>{if(!S.R)return;if(!S.mtf)toast('Esperando el análisis de temporalidades…');try{await navigator.clipboard.writeText(report());toast('Copiado. Péguelo en Claude.')}catch{const a=$('#ans');a.style.display='block';a.textContent=report();toast('Seleccione el texto de abajo y cópielo')}};
+
+// ---------- multi-temporalidad ----------
+const MTF=[['15m',1],['1h',2],['4h',3],['1d',3]];
+async function runMTF(){
+  const sym=S.sym;$('#mtft').textContent='analizando…';
+  try{
+    const L=await Promise.all(MTF.map(async([tf,w])=>{const r=await fetch(`${API}/klines?symbol=${sym}&interval=${tf}&limit=500`);if(!r.ok)throw new Error(r.status);
+      const B=(await r.json()).map(toBar);return{tf,w,B,a:analyze(B)}}));
+    if(sym!==S.sym)return;
+    const d=mtfDecision(L),prev=S.mtf&&S.mtf.sym===sym?S.mtf.d.dir:null;
+    S.mtf={sym,L,d};S.plan=tradePlan(d.dir,L[1].a);showMTF();preCheck();autoCheck();
+    if(prev!==null&&d.dir!==prev&&d.dir!==0)fire(`${sym}: nueva señal ${d.dir>0?'LARGO':'CORTO'} (${d.conf}%)`,'sig',sym);
+    $('#mtft').textContent='actualizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){$('#mtft').textContent='error al analizar: '+e.message}}
+const dirTxt=d=>d>0?'Largo':d<0?'Corto':'Esperar',cls=d=>d>0?'up':d<0?'dn':'';
+function showMTF(){
+  const {L,d}=S.mtf;
+  $('#gl').textContent=d.dir?`${dirTxt(d.dir)} · ${d.conf}%`:'Esperar';$('#gl').className=cls(d.dir);$('#gi').style.left=(50+Math.max(-1,Math.min(1,d.v))*50)+'%';
+  $('#gc').textContent=d.why||(d.dir>0?'Las temporalidades coinciden al alza.':'Las temporalidades coinciden a la baja.');
+  $('#mtf').innerHTML=L.map(x=>`<tr><td>${x.tf}</td><td class="${cls(x.a.trend)}">${x.a.trend>0?'Alcista':x.a.trend<0?'Bajista':'Lateral'}</td><td class="r ${cls(x.a.score>=.15?1:x.a.score<=-.15?-1:0)}">${(x.a.score*100).toFixed(0)}</td><td class="r">${x.a.rsi==null?"—":Math.round(x.a.rsi)}</td><td class="r">${x.a.adx==null?"—":Math.round(x.a.adx)}</td></tr>`).join('');
+  const lv=L[1].a.lv;$('#lvls').textContent=`Resistencias: ${lv.res.map(l=>fmt(l.p)).join(' · ')||'—'}  |  Soportes: ${lv.sup.map(l=>fmt(l.p)).join(' · ')||'—'}`;
+  $('#plan').innerHTML=S.plan?planCard(S.plan,'Plan del sistema'):'';bindPlan('#plan',S.plan)}
+function planCard(p,title){return`<div class="card"><span class="note">${esc(title)}</span><div class="big ${cls(p.dir)}">${p.dir>0?'Compra (largo)':'Venta (corto)'}${p.conf!=null?' · '+esc(p.conf)+'%':''}</div>
+  <div class="kv"><span>Entrada</span><b>${fmt(p.entry)}</b><span>Stop</span><b class="dn">${fmt(p.stop)}</b><span>Objetivo 1</span><b class="up">${fmt(p.tp1)}</b><span>Objetivo 2</span><b class="up">${fmt(p.tp2)}</b><span>Riesgo/beneficio</span><b>1 : ${fmt(Math.abs(p.tp2-p.entry)/Math.abs(p.entry-p.stop))}</b></div>
+  ${p.note?`<p class="note">${esc(p.note)}</p>`:''}<div class="row"><button data-a="draw">Ver en gráfico</button><button data-a="paper">Operar en papel</button><button data-a="alert">Alertas en stop y objetivo</button></div></div>`}
+function bindPlan(sel,p){if(!p)return;const el=$(sel);
+  el.querySelector('[data-a=draw]').onclick=()=>drawPlan(p);
+  el.querySelector('[data-a=paper]').onclick=()=>{fillPaper(p);for(const x of document.querySelectorAll('.tabs button'))if(x.dataset.t==='pp')x.click()};
+  el.querySelector('[data-a=alert]').onclick=()=>{const up=p.dir>0;addAlert(up?'dn':'up',p.stop);addAlert(up?'up':'dn',p.tp1);toast('Alertas creadas en stop y objetivo 1')}}
+function drawPlan(p){for(const l of S.planLines)candles.removePriceLine(l);
+  const L=(price,color,title)=>candles.createPriceLine({price,color,lineWidth:1,lineStyle:2,axisLabelVisible:true,title});
+  S.planLines=[L(p.entry,cv('--mut'),'Entrada'),L(p.stop,cv('--dn'),'Stop'),L(p.tp1,cv('--up'),'Obj 1'),L(p.tp2,cv('--up'),'Obj 2')];toast('Plan dibujado en el gráfico')}
+$('#mtfgo').onclick=runMTF;setInterval(()=>{if(document.visibilityState==='visible'||S.alerts.some(a=>a.type==='sig'))runMTF()},120000);
+
+// ---------- señal de Claude ----------
+function readSignal(text){
+  const m=[...String(text).matchAll(/\{[^{}]*"direccion"[^{}]*\}/g)].pop();if(!m){$('#aisig').innerHTML='<p class="note">No encontré la línea JSON en la respuesta.</p>';return}
+  let j;try{j=JSON.parse(m[0])}catch{$('#aisig').innerHTML='<p class="note">La línea JSON no se pudo leer.</p>';return}
+  const dir=/LARGO/i.test(j.direccion)?1:/CORTO/i.test(j.direccion)?-1:0;
+  if(!dir||!(+j.entrada&&+j.stop&&+j.objetivo1)){$('#aisig').innerHTML=`<div class="card"><span class="note">Señal de Claude</span><div class="big">Esperar</div><p class="note">${esc(j.resumen||'')}</p></div>`;return}
+  const p={dir,entry:+j.entrada,stop:+j.stop,tp1:+j.objetivo1,tp2:+j.objetivo2||+j.objetivo1,conf:Math.round(+j.confianza||0),note:j.resumen||''};
+  S.aiPlan=p;$('#aisig').innerHTML=planCard(p,'Señal de Claude');bindPlan('#aisig',p);drawPlan(p)}
+$('#parse').onclick=()=>readSignal($('#paste').value);
+
+// ---------- precios de otros pares ----------
+async function prices(){const syms=[...new Set([...S.alerts.map(a=>a.sym),...S.paper.pos.map(p=>p.sym),...Object.keys(AUTO.act)])].filter(x=>x!==S.sym);if(!syms.length)return;
+  try{const r=await fetch(`${API}/ticker/price?symbols=${encodeURIComponent(JSON.stringify(syms))}`);for(const t of await r.json()){S.px[t.symbol]=+t.price;onPrice(t.symbol,+t.price)}}catch{}}
+setInterval(prices,30000);
+function onPrice(sym,px){checkAlerts(sym,px);paperTick(sym,px);autoTick(sym,px)}
+
+// ---------- alertas ----------
+let actx=null;document.addEventListener('pointerdown',()=>{try{actx=actx||new AudioContext()}catch{}},{once:true});
+function beep(){try{if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.setValueAtTime(.2,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.6);o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.6)}catch{}}
+function fire(msg){toast(msg);beep();tgSend(msg);try{if(window.Notification&&Notification.permission==='granted')new Notification('Mesa de trading',{body:msg})}catch{}}
+function addAlert(type,val){if(type!=='sig'&&!(val>0))return;S.alerts.push({id:Date.now()+Math.random(),sym:S.sym,type,val:+val||null});store.set('alerts',S.alerts);showAlerts()}
+function checkAlerts(sym,px){let ch=false;S.alerts=S.alerts.filter(a=>{if(a.sym!==sym||a.type==='sig')return true;
+  if((a.type==='up'&&px>=a.val)||(a.type==='dn'&&px<=a.val)){fire(`${sym} ${a.type==='up'?'subió a':'bajó a'} ${fmt(px)}`);ch=true;return false}return true});
+  if(ch){store.set('alerts',S.alerts);showAlerts()}}
+function showAlerts(){$('#alist').innerHTML=S.alerts.map((a,i)=>`<tr><td>${esc(a.sym)}</td><td>${a.type==='sig'?'Nueva señal':a.type==='up'?'Sube a '+esc(fmt(a.val)):'Baja a '+esc(fmt(a.val))}</td><td class="r"><button data-i="${i}">Borrar</button></td></tr>`).join('')||'<tr><td class="note">Sin alertas</td></tr>';
+  for(const b of document.querySelectorAll('#alist button'))b.onclick=()=>{S.alerts.splice(+b.dataset.i,1);store.set('alerts',S.alerts);showAlerts()}}
+$('#aadd').onclick=()=>{const t=$('#atype').value,v=+$('#aval').value;if(t!=='sig'&&!(v>0)){toast('Escriba un precio');return}addAlert(t,v);$('#aval').value='';toast('Alerta creada')};
+$('#anot').onclick=async()=>{try{const r=await Notification.requestPermission();toast(r==='granted'?'Notificaciones activadas':'El navegador no dio permiso')}catch{toast('Este navegador no permite notificaciones aquí')}};
+showAlerts();
+
+// ---------- operación en papel ----------
+const FEE=.001,P=S.paper;
+const pnl=(p,px)=>p.side*p.qty*(px-p.entry);
+function savePaper(){store.set('paper',P);showPaper()}
+function fillPaper(p){$('#pside').value=String(p.dir);$('#psl').value=+p.stop.toPrecision(6);$('#ptp').value=+p.tp1.toPrecision(6);
+  const risk=Math.abs(p.entry-p.stop)/p.entry;if(risk>0)$('#pamt').value=Math.min(P.cash,Math.round(equity()*.01/risk));}
+function equity(){return P.cash+P.pos.reduce((s,p)=>s+p.amt+pnl(p,S.px[p.sym]||p.entry),0)}
+function openPos(){const px=S.px[S.sym],amt=+$('#pamt').value,side=+$('#pside').value;
+  if(!px){toast('Esperando precio…');return}if(!(amt>0)||amt*(1+FEE)>P.cash){toast('Monto no válido o saldo insuficiente');return}
+  const sl=+$('#psl').value||null,tp=+$('#ptp').value||null;
+  if(sl&&side*(px-sl)<=0){toast('El stop está del lado equivocado');return}if(tp&&side*(tp-px)<=0){toast('El objetivo está del lado equivocado');return}
+  P.cash-=amt*(1+FEE);P.pos.push({id:Date.now(),sym:S.sym,side,qty:amt/px,amt,entry:px,sl,tp,t:Date.now()});savePaper();toast('Operación abierta')}
+function closePos(id,px,why){const i=P.pos.findIndex(p=>p.id===id);if(i<0)return;const p=P.pos[i];px=px||S.px[p.sym]||p.entry;
+  const r=pnl(p,px)-p.qty*px*FEE;P.cash+=p.amt+pnl(p,px)-p.qty*px*FEE;P.pos.splice(i,1);
+  P.hist.unshift({sym:p.sym,side:p.side,entry:p.entry,exit:px,r,pct:r/p.amt,why,t:Date.now()});P.hist=P.hist.slice(0,100);savePaper();
+  if(why!=='manual')fire(`${p.sym}: ${why==='sl'?'stop':'objetivo'} alcanzado (${r>=0?'+':''}${fmt(r)} USDT)`)}
+function paperTick(sym,px){for(const p of [...P.pos])if(p.sym===sym){if(p.sl&&p.side*(px-p.sl)<=0)closePos(p.id,p.sl,'sl');else if(p.tp&&p.side*(px-p.tp)>=0)closePos(p.id,p.tp,'tp')}
+  if(P.pos.length&&!showPaper.t)showPaper.t=setTimeout(()=>{showPaper.t=0;showPaper()},1000)}
+function showPaper(){const eq=equity(),open=P.pos.reduce((s,p)=>s+pnl(p,S.px[p.sym]||p.entry),0),w=P.hist.filter(h=>h.r>0).length;
+  $('#pst').innerHTML=[['Capital',fmt(eq)+' USDT'],['Rendimiento total',pct(eq/10000-1),eq>=10000],['Ganancia abierta',fmt(open),open>=0],['Acierto',P.hist.length?Math.round(w/P.hist.length*100)+'% de '+P.hist.length:'—']]
+    .map(([a,b,g])=>`<div><span>${a}</span><b class="${g===true?'up':g===false?'dn':''}">${esc(b)}</b></div>`).join('');
+  $('#ppos').innerHTML=P.pos.map(p=>{const x=pnl(p,S.px[p.sym]||p.entry);return`<tr><td>${esc(p.sym)} <span class="${cls(p.side)}">${p.side>0?'Largo':'Corto'}</span><br><span class="note">${fmt(p.entry)} · SL ${fmt(p.sl)} · TP ${fmt(p.tp)}</span></td><td class="r ${x>=0?'up':'dn'}">${fmt(x)}<br><span class="note">${pct(x/p.amt)}</span></td><td class="r"><button data-id="${p.id}">Cerrar</button></td></tr>`}).join('')||'<tr><td class="note">Sin operaciones abiertas</td></tr>';
+  for(const b of document.querySelectorAll('#ppos button'))b.onclick=()=>closePos(+b.dataset.id,null,'manual');
+  $('#phist').innerHTML=P.hist.slice(0,15).map(h=>`<tr><td>${esc(h.sym)} ${h.side>0?'Largo':'Corto'}<br><span class="note">${new Date(h.t).toLocaleString('es',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})} · ${h.why==='sl'?'stop':h.why==='tp'?'objetivo':'manual'}</span></td><td class="r ${h.r>=0?'up':'dn'}">${fmt(h.r)}<br><span class="note">${pct(h.pct)}</span></td></tr>`).join('')||'<tr><td class="note">Sin historial</td></tr>'}
+$('#popen').onclick=openPos;
+$('#puse').onclick=()=>{const p=S.aiPlan||S.plan;if(!p){toast('No hay plan activo: la señal dice Esperar');return}fillPaper(p);toast('Plan cargado')};
+$('#preset').onclick=()=>{if($('#preset').dataset.c!=='1'){$('#preset').dataset.c='1';$('#preset').textContent='Toque otra vez para confirmar';setTimeout(()=>{$('#preset').dataset.c='';$('#preset').textContent='Reiniciar cuenta (10.000 USDT)'},3000);return}
+  P.cash=10000;P.pos=[];P.hist=[];$('#preset').dataset.c='';$('#preset').textContent='Reiniciar cuenta (10.000 USDT)';savePaper()};
+showPaper();
+
+
+// ---------- chat con Claude ----------
+const CHAT=[];let busy=false,spent=0,noFB=false;
+$('#key').value=store.get('key','');$('#model').value=store.get('model','claude-opus-5-5');
+$('#key').onchange=()=>store.set('key',$('#key').value.trim());$('#model').onchange=()=>store.set('model',$('#model').value);
+const SYS=`Usted es un trader profesional y analista técnico integrado en "Mesa de trading", una plataforma de gráficos de cripto con datos en vivo de Binance. Responda en español, trato de usted, directo y concreto, en párrafos cortos y sin tablas largas.
+
+Cuando le pidan analizar el gráfico o buscar una entrada:
+- Estudie de arriba hacia abajo: 1D, 4h, 1h y 15m. Use obtener_analisis si no tiene los datos y obtener_velas si necesita más detalle de alguna temporalidad. Si viene una imagen del gráfico, úsela.
+- Solo proponga operar si hay confluencia entre temporalidades y una relación riesgo/beneficio de al menos 1,5. Si no la hay, diga claramente que espere y qué nivel o condición esperaría.
+- Use niveles reales: soportes, resistencias, ATR, medias, nube de Ichimoku.
+- Cuando proponga una operación, llame siempre a dibujar_plan para que quede dibujada en el gráfico.
+- Termine con la gestión del riesgo: dónde va el stop, cuánto arriesgar (1% de la cuenta) y qué invalidaría la idea.
+
+Nunca prometa ganancias ni dé certezas. Puede crear alertas con crear_alerta y cambiar el par o la temporalidad con cambiar_grafico cuando se lo pidan.`;
+const TOOLS=[
+ {name:'obtener_analisis',description:'Devuelve el análisis técnico actual del par en 15m, 1h, 4h y 1D: tendencia, 23 indicadores, soportes, resistencias, señal del sistema y últimas velas.',input_schema:{type:'object',properties:{}}},
+ {name:'obtener_velas',description:'Devuelve velas OHLCV recientes de una temporalidad del par actual, de la más antigua a la más nueva.',input_schema:{type:'object',properties:{temporalidad:{type:'string',enum:['1m','5m','15m','30m','1h','4h','1d','1w']},cantidad:{type:'integer',minimum:10,maximum:300}},required:['temporalidad']}},
+ {name:'dibujar_plan',description:'Dibuja en el gráfico una operación propuesta (entrada, stop y objetivos) y la muestra al usuario con botones para operarla en papel o crear alertas.',input_schema:{type:'object',properties:{direccion:{type:'string',enum:['LARGO','CORTO']},entrada:{type:'number'},stop:{type:'number'},objetivo1:{type:'number'},objetivo2:{type:'number'},confianza:{type:'integer',minimum:0,maximum:100},resumen:{type:'string',description:'Una frase con la idea de la operación'}},required:['direccion','entrada','stop','objetivo1','confianza','resumen']}},
+ {name:'crear_alerta',description:'Crea una alerta de precio para el par actual.',input_schema:{type:'object',properties:{tipo:{type:'string',enum:['sube','baja']},precio:{type:'number'}},required:['tipo','precio']}},
+ {name:'cambiar_grafico',description:'Cambia el par y/o la temporalidad del gráfico y recalcula todo.',input_schema:{type:'object',properties:{par:{type:'string',description:'Par de Binance, por ejemplo ETHUSDT'},temporalidad:{type:'string',enum:['1m','5m','15m','30m','1h','4h','1d','1w']}}}}];
+const md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#+\s*(.+)$/gm,'<b>$1</b>');
+function addMsg(who,text,html){const d=document.createElement('div');d.className='msg '+who;if(html)d.innerHTML=html;else if(who==='cl')d.innerHTML=md(text);else d.textContent=text;$('#chat').appendChild(d);$('#chat').scrollTop=1e9;return d}
+const marketText=()=>report().split('\n\nPREGUNTA:')[0];
+async function runTool(name,x){
+  if(name==='obtener_analisis')return marketText();
+  if(name==='obtener_velas'){const tf=x.temporalidad,n=Math.min(300,Math.max(10,x.cantidad||100));
+    const r=await fetch(`${API}/klines?symbol=${S.sym}&interval=${tf}&limit=${n+1}`);if(!r.ok)throw new Error('Binance '+r.status);
+    return `${S.sym} ${tf}, hora local (fecha abre/máx/mín/cierre/volumen):\n`+(await r.json()).map(toBar).map(c=>`${when(c.time)} ${c.open}/${c.high}/${c.low}/${c.close}/${Math.round(c.volume)}`).join('\n')}
+  if(name==='dibujar_plan'){const dir=x.direccion==='CORTO'?-1:1,p={dir,entry:+x.entrada,stop:+x.stop,tp1:+x.objetivo1,tp2:+x.objetivo2||+x.objetivo1,conf:Math.round(+x.confianza||0),note:x.resumen||''};
+    if(dir*(p.entry-p.stop)<=0||dir*(p.tp1-p.entry)<=0)throw new Error('El stop o el objetivo están del lado equivocado de la entrada.');
+    S.aiPlan=p;drawPlan(p);const id='pl'+Date.now();addMsg('cl','',`<div id="${id}">${planCard(p,'Operación propuesta por Claude')}</div>`);bindPlan('#'+id,p);return 'Plan dibujado en el gráfico y mostrado al usuario.'}
+  if(name==='crear_alerta'){addAlert(x.tipo==='sube'?'up':'dn',+x.precio);addMsg('nt',`Alerta creada: ${S.sym} ${x.tipo==='sube'?'sube a':'baja a'} ${fmt(+x.precio)}`);return 'Alerta creada.'}
+  if(name==='cambiar_grafico'){if(x.par)S.sym=String(x.par).toUpperCase().replace(/[^A-Z0-9]/g,'');if(x.temporalidad&&TF.includes(x.temporalidad))S.tf=x.temporalidad;store.set('tf',S.tf);
+    await load();await runMTF();addMsg('nt',`Gráfico cambiado a ${S.sym} ${S.tf}`);return `Listo. Ahora el gráfico muestra ${S.sym} en ${S.tf}. Precio ${fmt(S.px[S.sym])}.`}
+  throw new Error('Herramienta desconocida')}
+async function claude(){
+  const key=$('#key').value.trim(),model=$('#model').value;
+  for(let k=0;k<10;k++){
+    const h={'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body={model,max_tokens:16000,system:SYS,tools:TOOLS,messages:CHAT,output_config:{effort:'high'}};
+    if(!noFB){h['anthropic-beta']='server-side-fallback-2026-07-01';body.fallbacks='default'}
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:h,body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(r.status===400&&!noFB&&/fallback|beta/i.test(JSON.stringify(j))){noFB=true;k--;continue}
+    if(!r.ok)throw new Error(r.status===401?'La clave de API no es válida.':(j.error&&j.error.message)||('error '+r.status));
+    const u=j.usage||{},pr=model.includes('opus')?[4,20]:[2,10];spent+=((u.input_tokens||0)*pr[0]+(u.output_tokens||0)*pr[1])/1e6;$('#cost').textContent=`Gasto de esta conversación: ~$${spent.toFixed(3)}`;
+    CHAT.push({role:'assistant',content:j.content});
+    const text=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();if(text)addMsg('cl',text);
+    if(j.stop_reason==='refusal'){addMsg('nt','Claude no pudo responder esta pregunta.');return}
+    if(j.stop_reason==='max_tokens'){addMsg('nt','La respuesta se cortó por largo.');return}
+    if(j.stop_reason!=='tool_use')return;
+    const res=[];
+    for(const b of j.content.filter(b=>b.type==='tool_use')){const n=addMsg('nt',({obtener_analisis:'Revisando las 4 temporalidades…',obtener_velas:`Revisando velas de ${b.input&&b.input.temporalidad}…`,dibujar_plan:'Dibujando la operación…',crear_alerta:'Creando alerta…',cambiar_grafico:'Cambiando el gráfico…'})[b.name]||'Trabajando…');
+      try{res.push({type:'tool_result',tool_use_id:b.id,content:String(await runTool(b.name,b.input||{}))})}catch(e){res.push({type:'tool_result',tool_use_id:b.id,content:'Error: '+e.message,is_error:true})}}
+    CHAT.push({role:'user',content:res})}}
+async function ask(text,full){
+  if(busy||!text)return;if(!S.R){toast('Esperando datos…');return}
+  if(!$('#key').value.trim()){$('#cfg').open=true;toast('Este chat necesita clave de API. Use los pasos 1 y 2 de arriba, que son gratis');return}
+  busy=true;$('#send').disabled=$('#quick').disabled=true;addMsg('me',text);
+  const d=S.mtf&&S.mtf.d,head=`[Gráfico: ${S.sym} ${S.tf}. Precio ${fmt(S.px[S.sym])}. Señal del sistema: ${d?(d.dir>0?'LARGO':d.dir<0?'CORTO':'ESPERAR')+' '+(d.v*100).toFixed(0)+'/100':'calculando'}. Hora ${new Date().toLocaleString('es')}]`;
+  const content=[{type:'text',text:head+(full?'\n\n'+marketText():'')+'\n\n'+text}];
+  if($('#img').checked){try{const c=main.takeScreenshot();content.unshift({type:'image',source:{type:'base64',media_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}})}catch{}}
+  CHAT.push({role:'user',content});const wait=addMsg('nt','Claude está analizando…');
+  try{await claude()}catch(e){addMsg('nt','Error: '+e.message);while(CHAT.length&&CHAT[CHAT.length-1].role==='user')CHAT.pop()}
+  wait.remove();busy=false;$('#send').disabled=$('#quick').disabled=false}
+$('#send').onclick=()=>{const t=$('#msgin').value.trim();$('#msgin').value='';ask(t,CHAT.length===0)};
+$('#msgin').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}};
+$('#quick').onclick=()=>ask('Analice el gráfico en todas las temporalidades y dígame si hay una buena entrada ahora. Si la hay, dibújela.',true);
+$('#clear').onclick=()=>{CHAT.length=0;spent=0;$('#cost').textContent='';$('#chat').innerHTML='';addMsg('cl','Conversación nueva. ¿Qué quiere analizar?')};
+
+// ---------- Telegram y pre-avisos ----------
+const TG=store.get('tg',{token:'',chat:'',pre:true,last:{}});
+$('#tgtok').value=TG.token;$('#tgchat').value=TG.chat;$('#tgpre').checked=TG.pre;
+const tgSave=()=>{TG.token=$('#tgtok').value.trim();TG.chat=$('#tgchat').value.trim();TG.pre=$('#tgpre').checked;store.set('tg',TG);tgShow()};
+const tgShow=()=>{$('#tgst').textContent=TG.token&&TG.chat?'Conectado. Los avisos llegan a su Telegram.':'Sin conectar. Siga la guía: cree un bot con @BotFather, pegue el token, envíele /start a su bot y toque Conectar.'};
+for(const id of ['#tgtok','#tgchat','#tgpre'])$(id).onchange=tgSave;tgShow();
+async function tgSend(text){if(!TG.token||!TG.chat)return false;
+  try{const r=await fetch(`https://api.telegram.org/bot${encodeURIComponent(TG.token)}/sendMessage`,{method:'POST',body:new URLSearchParams({chat_id:TG.chat,text:'Mesa de trading\n'+text})});return r.ok}catch{return false}}
+$('#tgcon').onclick=async()=>{tgSave();if(!TG.token){toast('Pegue primero el token del bot');return}
+  try{const r=await fetch(`https://api.telegram.org/bot${encodeURIComponent(TG.token)}/getUpdates`);const j=await r.json();
+    if(!j.ok){toast('El token no es válido');return}
+    const m=(j.result||[]).map(u=>u.message||u.channel_post).filter(Boolean).pop();
+    if(!m){toast('Envíele /start a su bot en Telegram y vuelva a tocar Conectar');return}
+    $('#tgchat').value=String(m.chat.id);tgSave();await tgSend('Conectado. Aquí le llegarán los avisos.');toast('Telegram conectado')}
+  catch{toast('No se pudo contactar a Telegram. Escriba el ID del chat a mano.')}};
+$('#tgtest').onclick=async()=>{tgSave();toast(await tgSend('Mensaje de prueba.')?'Prueba enviada':'No se pudo enviar. Revise el token y el ID del chat')};
+function preText(sym,c){const L=c.dir>0,f=fmt;
+  return `Pre-aviso ${sym}: posible ${L?'LARGO':'CORTO'} en formación. 1D y 4h van ${L?'al alza':'a la baja'}; ${c.ext?`pero el precio está muy ${L?'estirado arriba':'estirado abajo'} para entrar ahora`:'1h y 15m todavía no confirman'}.
+Escenario esperado: que el precio ${L?'retroceda':'rebote'} hacia ${f(c.zone)} (${c.zone===c.e21?'EMA 21 de 1h':`${L?'soporte':'resistencia'} de 1h; EMA 21 en ${f(c.e21)}`}) y desde ahí ${L?'vuelva a subir':'vuelva a caer'}${c.brk?`, o que ${L?'rompa y cierre arriba de':'rompa y cierre debajo de'} ${f(c.brk)}`:''}.
+Entrada posible: ${f(c.zone)} · Stop: ${f(c.stop)} · Objetivo: ${f(c.tp)}.
+Precio actual: ${f(c.px)}. Le aviso si se confirma.`}
+function preCheck(){const {sym,L,d}=S.mtf,c=scenario(L,d);S.pre=c;
+  $('#prebox').innerHTML=c?`<div class="card"><span class="note">Pre-aviso: posible entrada en formación</span><div class="big ${cls(c.dir)}">${c.dir>0?'Largo':'Corto'} si ${c.dir>0?'retrocede a':'rebota a'} ${fmt(c.zone)}</div><p class="note" style="white-space:pre-wrap">${esc(preText(sym,c).split('\n').slice(1).join('\n'))}</p><div class="row"><button id="predraw">Ver en gráfico</button><button id="prealert">Alerta en la zona</button></div></div>`:'';
+  if(!c)return;
+  $('#predraw').onclick=()=>drawPlan({dir:c.dir,entry:c.zone,stop:c.stop,tp1:c.tp,tp2:c.tp});
+  $('#prealert').onclick=()=>{addAlert(c.dir>0?'dn':'up',c.zone);toast('Alerta creada en la zona de entrada')};
+  const k=sym+c.dir;if(TG.pre&&TG.token&&TG.chat&&Date.now()-(TG.last[k]||0)>4*3600e3){TG.last[k]=Date.now();store.set('tg',TG);toast('Pre-aviso: posible entrada en formación');tgSend(preText(sym,c))}}
+
+// ---------- entradas automáticas ----------
+const AUTO=store.get('autoT',{on:true,act:{},log:[]});
+$('#auto').checked=AUTO.on;$('#auto').onchange=()=>{AUTO.on=$('#auto').checked;saveAuto();if(AUTO.on)autoCheck()};
+function saveAuto(){store.set('autoT',AUTO);showAuto();refreshMarkers()}
+function barAt(ms){const t=ms/1000+OFF;let lo=0,hi=S.B.length-1;if(!S.B.length||t<S.B[0].time)return null;while(lo<hi){const m=(lo+hi+1)>>1;if(S.B[m].time<=t)lo=m;else hi=m-1}return S.B[lo].time}
+function refreshMarkers(){const mk=[...(S.btMk||[])];
+  for(const x of AUTO.log.filter(x=>x.sym===S.sym)){const a=barAt(x.t0),b=barAt(x.t1);
+    if(a)mk.push({time:a,position:x.dir>0?'belowBar':'aboveBar',color:'#f0b90b',shape:x.dir>0?'arrowUp':'arrowDown',text:x.dir>0?'L':'S'});
+    if(b)mk.push({time:b,position:'aboveBar',color:x.R>0?cv('--up'):cv('--dn'),shape:'circle',text:(x.R>0?'+':'')+x.R.toFixed(1)+'R'})}
+  const a=AUTO.act[S.sym];if(a){const t=barAt(a.t0);if(t)mk.push({time:t,position:a.dir>0?'belowBar':'aboveBar',color:'#f0b90b',shape:a.dir>0?'arrowUp':'arrowDown',text:'Activa'})}
+  try{candles.setMarkers(mk.sort((x,y)=>x.time-y.time))}catch{}}
+function autoCheck(){if(!AUTO.on||!S.mtf||!S.plan||AUTO.act[S.mtf.sym])return;const p=S.plan,sym=S.mtf.sym;if(S.mtf.d.conf<35||(S.pre&&S.pre.ext))return;const last=AUTO.log.find(x=>x.sym===sym);if(last&&Date.now()-last.t1<3600e3)return;
+  AUTO.act[sym]={sym,dir:p.dir,entry:p.entry,stop:p.stop,tp1:p.tp1,tp2:p.tp2,conf:S.mtf.d.conf,t0:Date.now()};saveAuto();
+  if(sym===S.sym)drawPlan(p);fire(`${sym}: entrada automática ${p.dir>0?'LARGO':'CORTO'} en ${fmt(p.entry)} · stop ${fmt(p.stop)} · objetivo ${fmt(p.tp1)}`)}
+function autoTick(sym,px){const a=AUTO.act[sym];if(!a)return;let exit=null,why='';
+  if(a.dir*(px-a.stop)<=0){exit=a.stop;why='stop'}else if(a.dir*(px-a.tp1)>=0){exit=a.tp1;why='objetivo'}else if(Date.now()-a.t0>48*3600e3){exit=px;why='tiempo'}
+  if(exit==null)return;const R=a.dir*(exit-a.entry)/Math.abs(a.entry-a.stop);
+  AUTO.log.unshift({...a,exit,why,R,t1:Date.now()});AUTO.log=AUTO.log.slice(0,200);delete AUTO.act[sym];saveAuto();
+  fire(`${sym}: entrada automática cerrada por ${why} (${R>0?'+':''}${R.toFixed(1)}R)`)}
+function showAuto(){const a=AUTO.act[S.sym],L=AUTO.log,w=L.filter(x=>x.R>0).length,tot=L.reduce((s,x)=>s+x.R,0),px=S.px[S.sym];
+  let h='';
+  if(a){const r=px?a.dir*(px-a.entry)/Math.abs(a.entry-a.stop):0;h+=`<div class="card"><span class="note">Entrada automática activa · ${esc(when(a.t0/1000+OFF))}</span><div class="big ${cls(a.dir)}">${a.dir>0?'Largo':'Corto'} en ${fmt(a.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(a.stop)}</b><span>Objetivo</span><b class="up">${fmt(a.tp1)}</b><span>Va</span><b class="${r>=0?'up':'dn'}">${(r>=0?'+':'')+r.toFixed(2)}R</b></div></div>`}
+  else if(AUTO.on)h+=`<p class="note">Sin entrada activa en ${esc(S.sym)}. Se abre una cuando la señal de 4 temporalidades dé Largo o Corto con 35% o más.</p>`;
+  if(L.length)h+=`<div class="stats"><div><span>Entradas cerradas</span><b>${L.length}</b></div><div><span>Acierto</span><b>${Math.round(w/L.length*100)}%</b></div><div><span>Resultado total</span><b class="${tot>=0?'up':'dn'}">${(tot>=0?'+':'')+tot.toFixed(1)}R</b></div><div><span>Por entrada</span><b>${(tot/L.length).toFixed(2)}R</b></div></div>
+    <details><summary>Historial de entradas automáticas</summary><table><tbody>${L.slice(0,30).map(x=>`<tr><td>${esc(x.sym)} ${x.dir>0?'Largo':'Corto'}<br><span class="note">${esc(when(x.t0/1000+OFF))} · ${esc(x.why)}</span></td><td class="r">${fmt(x.entry)} → ${fmt(x.exit)}</td><td class="r ${x.R>0?'up':'dn'}">${(x.R>0?'+':'')+x.R.toFixed(1)}R</td></tr>`).join('')}</tbody></table><button id="autoclr">Borrar historial</button></details>
+    <p class="note">R = veces lo arriesgado. +1,5R es una ganancia de 1,5 veces el riesgo; −1R es tocar el stop.</p>`;
+  $('#autobox').innerHTML=h;const c=$('#autoclr');if(c)c.onclick=()=>{AUTO.log=[];saveAuto()}}
+setInterval(showAuto,15000);showAuto();
+
+// ---------- análisis gratis con la app de Claude ----------
+$('#share').onclick=async()=>{
+  if(!S.R){toast('Esperando datos…');return}if(!S.mtf)toast('Aún calculo las temporalidades; se envía lo que hay');
+  const txt=report();try{await navigator.clipboard.writeText(txt)}catch{}
+  let file=null;try{const c=main.takeScreenshot();const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(blob)file=new File([blob],`${S.sym}-${S.tf}.png`,{type:'image/png'})}catch{}
+  try{
+    if(file&&navigator.canShare&&navigator.canShare({files:[file],text:txt})){await navigator.share({files:[file],text:txt});return}
+    if(navigator.share){await navigator.share({text:txt});return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  toast('Texto copiado. Péguelo en Claude.');const a=document.createElement('a');a.href='https://claude.ai/new';a.target='_blank';a.rel='noopener';a.click()};
+$('#pastebtn').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{}
+  if(!t||!/direccion/.test(t)){$('#paste').closest('details').open=true;$('#paste').focus();toast('No encontré la respuesta copiada: péguela en el cuadro');return}
+  $('#paste').value=t;readSignal(t);$('#aisig').scrollIntoView({behavior:'smooth',block:'nearest'})};
+tape();setInterval(tape,60000);load();prices();
 }
 </script>
 </body>
