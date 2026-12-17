@@ -100,7 +100,8 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
       <button data-t="bt">Estrategias</button>
     </div>
     <div class="tab on" id="t-sig">
-      <div id="gauge"><span class="note">Señal de 4 temporalidades (15m, 1h, 4h, 1D)</span><b id="gl">Analizando…</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
+      <div id="trendbox"></div>
+      <div id="gauge"><span class="note">Visión general de 4 temporalidades (15m, 1h, 4h, 1D). Es contexto, no una orden de entrar.</span><b id="gl">Analizando…</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
       <table><thead><tr><th>Temp.</th><th>Tendencia</th><th class="r">Consenso</th><th class="r">RSI</th><th class="r">ADX</th></tr></thead><tbody id="mtf"></tbody></table>
       <div class="row"><label class="note"><input type="checkbox" id="auto"> Entradas automáticas: el sistema abre, sigue y cierra entradas solo (con las estrategias ganadoras del laboratorio)</label></div>
       <div id="scanbox"></div>
@@ -376,10 +377,10 @@ function labPivot(B,i,d,from){let best=null;for(let j=Math.max(3,i-100);j<=i-3;j
 function labSignal(B,ctx,keys,o,i){const h=ctx.htf[i];if(!h.dir)return null;const d=h.dir,R=ctx.R;
   const key=keys.find(k=>LAB_STRATS[k].f(R,B,i,d));if(!key)return null;
   const px=B[i].close,a=R.atr[i],stop=labStop(R,B,i,d),risk=Math.abs(px-stop),cost=2*o.fee*px,tp=px+d*o.tp*risk,e21=R.ema21[i],rsi=R.rsi[i];
-  const ext=Math.abs(px-e21)/a,lvl=o.room==null&&!o.live?null:labPivot(B,i,d,px),room=lvl==null?null:Math.abs(lvl-px)/risk;
+  const e50=R.ema50[i],own=o.own===false||(e50!=null&&d*(e21-e50)>0&&d*(px-e50)>0),ext=Math.abs(px-e21)/a,lvl=o.room==null&&!o.live?null:labPivot(B,i,d,px),room=lvl==null?null:Math.abs(lvl-px)/risk;
   const f2=x=>(+x.toPrecision(6)).toLocaleString('es');
   const ck=[
-    {n:'Contexto y ubicación',ok:h.adx>=o.adx&&(o.ext===false||ext<=2),t:`Temporalidades mayores ${d>0?'alcistas':'bajistas'} con fuerza (ADX ${Math.round(h.adx)}${h.adx>=o.adx?'':', débil'}); precio a ${ext.toFixed(1)} ATR de la EMA 21${ext<=2?', entrada en zona':', muy estirado: sería perseguir el precio'}`},
+    {n:'Contexto y ubicación',ok:own&&h.adx>=o.adx&&(o.ext===false||ext<=2),t:`Tendencia del gráfico ${own?(d>0?'alcista':'bajista')+', a favor':'en contra: no se opera contra lo que se ve'}; temporalidades mayores ${d>0?'alcistas':'bajistas'} con fuerza (ADX ${Math.round(h.adx)}${h.adx>=o.adx?'':', débil'}); precio a ${ext.toFixed(1)} ATR de la EMA 21${ext<=2?', entrada en zona':', muy estirado: sería perseguir el precio'}`},
     {n:'Gatillo confirmado',ok:true,t:`${LAB_STRATS[key].name}, al cierre de la vela`},
     {n:'Invalidación clara',ok:d*(px-stop)>0,t:`La idea se cae si el precio ${d>0?'baja de':'sube de'} ${f2(stop)} (${d>0?'debajo del último mínimo':'encima del último máximo'})`},
     {n:'Riesgo y objetivo',ok:!(o.maxFeeR&&cost>o.maxFeeR*risk),t:`Arriesga ${f2(risk)} para ganar ${f2(o.tp*risk)}; la comisión es ${Math.round(cost/risk*100)}% del riesgo${cost>o.maxFeeR*risk?', demasiado alta':''}`},
@@ -607,8 +608,18 @@ async function runMTF(){
     $('#mtft').textContent='actualizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
   }catch(e){$('#mtft').textContent='error al analizar: '+e.message}}
 const dirTxt=d=>d>0?'Largo':d<0?'Corto':'Esperar',cls=d=>d>0?'up':d<0?'dn':'';
+function trendOf(a){const R=a.R,i=a.i,e21=R.ema21[i],e50=R.ema50[i],c=R.close[i],adx=R.adx[i]||0,pd=R.pdi[i],md=R.mdi[i];
+  const dir=e21>e50&&c>e50?1:e21<e50&&c<e50?-1:0,f=adx>=40?'muy fuerte':adx>=30?'fuerte':adx>=20?'moderada':'débil';
+  return{dir:adx<20?0:dir,raw:dir,adx,f,pct:Math.min(100,Math.round(adx/50*100))}}
+function showTrend(){const {L}=S.mtf,m=MODE();const want=[m.tf,m.hn[0],m.hn[1]].map(x=>x.toLowerCase());
+  const rows=L.map(x=>({tf:x.tf,t:trendOf(x.a),use:want.includes(x.tf)}));
+  const used=rows.filter(r=>r.use),all=used.length&&used.every(r=>r.t.raw===used[0].t.raw&&r.t.raw!==0);
+  const verdict=all?(used[0].t.raw>0?'<b class="up">Todas a favor de COMPRA: solo se buscan compras</b>':'<b class="dn">Todas a favor de VENTA: solo se buscan ventas</b>'):'<b>No coinciden: no se abren entradas hasta que se alineen</b>';
+  $('#trendbox').innerHTML=`<div class="card"><span class="note">Fuerza y dirección de la tendencia</span>
+  ${rows.map(r=>`<div style="display:flex;align-items:center;gap:8px;margin:6px 0;${r.use?'':'opacity:.55'}"><b style="width:34px">${r.tf}</b><span class="${cls(r.t.raw)}" style="width:72px">${r.t.raw>0?'▲ Sube':r.t.raw<0?'▼ Baja':'◆ Lateral'}</span><div style="flex:1;height:8px;background:#ffffff18;border-radius:4px"><i style="display:block;height:8px;border-radius:4px;width:${r.t.pct}%;background:${r.t.raw>0?cv('--up'):r.t.raw<0?cv('--dn'):cv('--mut')}"></i></div><span class="note" style="width:100px;text-align:right;white-space:nowrap;line-height:1.2">${r.t.f}<br>ADX ${Math.round(r.t.adx)}</span></div>`).join('')}
+  <p class="note" style="margin-bottom:0">${verdict}. Para entradas se usan ${esc(m.tf)}, ${esc(m.hn[0])} y ${esc(m.hn[1])} (las otras se ven más claras). La dirección sale de la EMA 21 contra la EMA 50; la fuerza, del ADX: menos de 20 es débil o lateral, más de 30 es fuerte.</p></div>`}
 function showMTF(){
-  const {L,d}=S.mtf;
+  const {L,d}=S.mtf;try{showTrend()}catch{}
   $('#gl').textContent=d.dir?`${dirTxt(d.dir)} · ${d.conf}%`:'Esperar';$('#gl').className=cls(d.dir);$('#gi').style.left=(50+Math.max(-1,Math.min(1,d.v))*50)+'%';
   $('#gc').textContent=d.why||(d.dir>0?'Las temporalidades coinciden al alza.':'Las temporalidades coinciden a la baja.');
   $('#mtf').innerHTML=L.map(x=>`<tr><td>${x.tf}</td><td class="${cls(x.a.trend)}">${x.a.trend>0?'Alcista':x.a.trend<0?'Bajista':'Lateral'}</td><td class="r ${cls(x.a.score>=.15?1:x.a.score<=-.15?-1:0)}">${(x.a.score*100).toFixed(0)}</td><td class="r">${x.a.rsi==null?"—":Math.round(x.a.rsi)}</td><td class="r">${x.a.adx==null?"—":Math.round(x.a.adx)}</td></tr>`).join('');
