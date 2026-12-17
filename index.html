@@ -101,7 +101,7 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
     </div>
     <div class="tab on" id="t-sig">
       <div id="trendbox"></div>
-      <div class="row"><button id="hypgo" class="on" style="flex:1">Dibujar posible entrada e hipótesis</button><button id="hypclr">Borrar dibujo</button></div>
+      <div class="row"><button id="hypgo" class="on" style="flex:1">Dibujar plan de entrada a futuro</button><button id="hypclr">Borrar dibujo</button></div>
       <div id="hypo"></div>
       <div id="gauge"><span class="note">Visión general de 4 temporalidades (15m, 1h, 4h, 1D). Es contexto, no una orden de entrar.</span><b id="gl">Analizando…</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
       <table><thead><tr><th>Temp.</th><th>Tendencia</th><th class="r">Consenso</th><th class="r">RSI</th><th class="r">ADX</th></tr></thead><tbody id="mtf"></tbody></table>
@@ -536,7 +536,7 @@ function stream(){
   ws.onmessage=e=>{const k=JSON.parse(e.data).k;const bar=toBar([k.t,k.o,k.h,k.l,k.c,k.v]);const last=S.B[S.B.length-1];
     if(last&&bar.time===last.time)S.B[S.B.length-1]=bar;else if(!last||bar.time>last.time)S.B.push(bar);else return;
     S.px[S.sym]=bar.close;onPrice(S.sym,bar.close);candles.update(bar);vol.update({time:bar.time,value:bar.volume,color:(bar.close>=bar.open?cv('--up'):cv('--dn'))+'55'});head();
-    if(k.x)recalc(false)}}
+    if(k.x){recalc(false);pendClose(bar);if(S.hypAuto)runMTF()}}}
 async function tape(){
   try{const sp=PAIRS.filter(x=>!FUT.has(x)),fu=PAIRS.filter(x=>FUT.has(x));const r=await fetch(`${API}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(sp))}`);let d=await r.json();
     const fd=await Promise.all(fu.map(x=>fetch(`${FAPI}/ticker/24hr?symbol=${x}`).then(r=>r.ok?r.json():null).catch(()=>null)));d=[...fd.filter(x=>x&&x.symbol),...d];
@@ -606,7 +606,7 @@ async function runMTF(){
       const B=(await r.json()).map(toBar);return{tf,w,B,a:analyze(B)}}));
     if(sym!==S.sym)return;
     const d=mtfDecision(L),prev=S.mtf&&S.mtf.sym===sym?S.mtf.d.dir:null;
-    S.mtf={sym,L,d};S.plan=tradePlan(d.dir,L[1].a);showMTF();preCheck();
+    S.mtf={sym,L,d};S.plan=tradePlan(d.dir,L[1].a);showMTF();preCheck();if(S.hypAuto)try{hypothesis(true)}catch{}
     if(prev!==null&&d.dir!==prev&&d.dir!==0)fire(`${sym}: nueva señal ${d.dir>0?'LARGO':'CORTO'} (${d.conf}%)`,'sig',sym);
     $('#mtft').textContent='actualizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
   }catch(e){$('#mtft').textContent='error al analizar: '+e.message}}
@@ -623,15 +623,23 @@ function showTrend(){const {L}=S.mtf,m=MODE();const want=[m.tf,m.hn[0],m.hn[1]].
   <p class="note" style="margin-bottom:0">${verdict}. Para entradas se usan ${esc(m.tf)}, ${esc(m.hn[0])} y ${esc(m.hn[1])} (las otras se ven más claras). La dirección sale de la EMA 21 contra la EMA 50; la fuerza, del ADX: menos de 20 es débil o lateral, más de 30 es fuerte.</p></div>`}
 // ---------- posible entrada e hipótesis (15m) ----------
 const TFSEC={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,'1w':604800};S.hyp=[];
-function clearHyp(){for(const x of S.hyp)try{main.removeSeries(x)}catch{}S.hyp=[];for(const l of S.planLines)candles.removePriceLine(l);S.planLines=[];$('#hypo').innerHTML=''}
+function clearHyp(keep){for(const x of S.hyp)try{main.removeSeries(x)}catch{}S.hyp=[];for(const l of S.planLines)candles.removePriceLine(l);S.planLines=[];if(!keep){$('#hypo').innerHTML='';S.pend=null;S.hypAuto=false}}
+function hypSeg(t0,t1,v,color,title,w){const x=main.addLineSeries({color,lineWidth:w||2,lineStyle:0,priceLineVisible:false,lastValueVisible:true,title,crosshairMarkerVisible:false});x.setData([{time:t0,value:v},{time:t1,value:v}]);S.hyp.push(x)}
+// orden pendiente: avisa al llegar a la zona, confirma con el cierre de 15m o cancela
+function pendTouch(sym,px){const p=S.pend;if(!p||p.sym!==sym||p.hit)return;if(p.d*(px-p.zone)<=0){p.hit=Date.now();
+  fire(`${nameOf(sym)}: el precio LLEGÓ a la zona de ${p.d>0?'compra':'venta'} (${fmt(p.zone)}).\nAhora espere que una vela de 15m cierre ${p.d>0?'verde y arriba':'roja y abajo'} de la anterior. Stop ${fmt(p.stop)} · Objetivo ${fmt(p.tp1)}.`)}}
+function pendClose(bar){const p=S.pend;if(!p||p.sym!==S.sym||S.tf!=='15m')return;const prev=S.B[S.B.length-2];
+  if(p.d*(bar.close-p.stop)<=0){fire(`${nameOf(p.sym)}: idea CANCELADA. Una vela de 15m cerró ${p.d>0?'debajo':'encima'} del stop (${fmt(p.stop)}). No entrar.`);p.hit=0;p.dead=true;return}
+  if(p.hit&&!p.done&&prev&&(p.d>0?bar.close>bar.open&&bar.close>prev.high:bar.close<bar.open&&bar.close<prev.low)){p.done=true;
+    fire(`${nameOf(p.sym)}: GATILLO CONFIRMADO, ${p.d>0?'COMPRA':'VENTA'} en ${fmt(bar.close)}\nLa vela de 15m cerró a favor después de tocar la zona.\nStop ${fmt(p.stop)} · Objetivo 1 ${fmt(p.tp1)} · Objetivo 2 ${fmt(p.tp2)}.`)}}
 function hypLine(pts,color){const x=main.addLineSeries({color,lineWidth:2,lineStyle:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
   const seen=new Set();x.setData(pts.filter(p=>!seen.has(p.time)&&seen.add(p.time)));S.hyp.push(x)}
-function hypothesis(){if(!S.mtf||S.mtf.sym!==S.sym){toast('Esperando el análisis…');return}clearHyp();
+function hypothesis(auto){if(!S.mtf||S.mtf.sym!==S.sym){if(!auto)toast('Esperando el análisis…');return}const old=S.pend;clearHyp(true);S.hypAuto=true;
   const L=S.mtf.L,a=L[0].a,R=a.R,i=a.i,B=L[0].B,t15=trendOf(L[0].a),t1=trendOf(L[1].a),t4=trendOf(L[2].a),px=S.px[S.sym]||B[B.length-1].close,atr=R.atr[i],e21=R.ema21[i];
-  const T0=S.B[S.B.length-1].time,st=900,P=(k,v)=>({time:T0+Math.max(1,Math.round(k*st/ (TFSEC[S.tf]||900)))*(TFSEC[S.tf]||900),value:v}),f=fmt;
+  const T0=S.B[S.B.length-1].time,st=900,ts=TFSEC[S.tf]||900,P=(k,v)=>({time:T0+Math.max(1,Math.round(k*st/ts))*ts,value:v}),f=fmt;
   const d=t15.raw&&t15.raw===t1.raw?t15.raw:0;
   if(!d){const lo=Math.min(...B.slice(-33,-1).map(b=>b.low)),hi=Math.max(...B.slice(-33,-1).map(b=>b.high));
-    S.planLines=[candles.createPriceLine({price:hi,color:cv('--up'),lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'Techo del rango'}),candles.createPriceLine({price:lo,color:cv('--dn'),lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'Piso del rango'})];
+    S.pend=null;hypSeg(P(1,0).time,P(30,0).time,hi,cv('--up'),'Techo');hypSeg(P(1,0).time,P(30,0).time,lo,cv('--dn'),'Piso');
     $('#hypo').innerHTML=`<div class="card"><span class="note">Hipótesis en 15m · ${esc(nameOf(S.sym))}</span><div class="big">Esperar: sin tendencia clara</div>
     <p class="note">15m va ${t15.raw>0?'subiendo':t15.raw<0?'bajando':'de lado'} y 1h va ${t1.raw>0?'subiendo':t1.raw<0?'bajando':'de lado'}: no coinciden. Lo más probable es que el precio siga moviéndose entre ${f(lo)} y ${f(hi)} (las últimas 8 horas).</p>
     <p class="note"><b class="up">Si cierra una vela de 15m arriba de ${f(hi)}</b> y 1h acompaña, se buscaría compra en el retroceso. <b class="dn">Si cierra abajo de ${f(lo)}</b>, se buscaría venta. Dentro del rango no hay entrada.</p></div>`;return}
@@ -642,19 +650,24 @@ function hypothesis(){if(!S.mtf||S.mtf.sym!==S.sym){toast('Esperando el análisi
   const k1=inZone?1:4;
   hypLine([P(0,px),P(k1,zone),P(k1+10,tp1),P(k1+18,tp2)],cv('--up'));
   hypLine([P(0,px),P(k1,zone),P(k1+4,stop),P(k1+10,stop-d*risk)],cv('--dn'));
-  drawPlan({dir:d,entry:zone,stop,tp1,tp2});
+  const a1=P(1,0).time,a2=P(Math.max(k1+20,30),0).time;
+  {const ws=main.addLineSeries({lastValueVisible:false,priceLineVisible:false,visible:false}),N=Math.round((k1+24)*900/ts),pts=[];for(let k=1;k<=N;k++)pts.push({time:T0+k*ts});ws.setData(pts);S.hyp.push(ws)}
+  hypSeg(a1,a2,zone,'#f0b90b','Entrada',3);hypSeg(a1,a2,stop,cv('--dn'),'Stop');hypSeg(a1,a2,tp1,cv('--up'),'Obj 1');hypSeg(a1,a2,tp2,cv('--up'),'Obj 2',1);
+  const same=old&&old.sym===S.sym&&old.d===d&&Math.abs(old.zone-zone)<.3*atr;
+  S.pend={sym:S.sym,d,zone,stop,tp1,tp2,hit:same?old.hit:0,done:same?old.done:false};if(S.pend.d*(px-zone)<=0&&!S.pend.hit)S.pend.hit=Date.now();
   const up=d>0,fav4=t4.raw===d;
-  $('#hypo').innerHTML=`<div class="card"><span class="note">Hipótesis en 15m · ${esc(nameOf(S.sym))}</span><div class="big ${cls(d)}">${up?'Posible COMPRA':'Posible VENTA'} ${inZone?'cerca de':'en'} ${f(zone)}</div>
+  $('#hypo').innerHTML=`<div class="card"><span class="note">Plan a futuro en 15m · ${esc(nameOf(S.sym))} · se actualiza solo con cada vela nueva · ${new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}</span><div class="big ${cls(d)}">${up?'Posible COMPRA':'Posible VENTA'} ${inZone?'cerca de':'en'} ${f(zone)}</div>
   <div class="kv"><span>Entrada</span><b>${f(zone)}</b><span>Stop</span><b class="dn">${f(stop)}</b><span>Objetivo 1</span><b class="up">${f(tp1)}</b><span>Objetivo 2</span><b class="up">${f(tp2)}</b></div>
   <p class="note"><b class="up">Escenario principal (línea verde):</b> 15m y 1h van ${up?'al alza':'a la baja'} (fuerza ${t15.f} y ${t1.f}). ${inZone?`El precio ya está en zona de entrada, junto a la EMA 21 (${f(e21)}).`:`El precio está estirado; lo esperado es que ${up?'retroceda':'rebote'} hasta ${f(zone)}, junto a la EMA 21,`} y desde ahí ${up?'vuelva a subir':'vuelva a caer'} hacia ${f(tp1)} y luego ${f(tp2)}${piv!=null&&tp2===piv?` (${up?'resistencia':'soporte'} anterior)`:''}.</p>
+  <p class="note"><b>Estado:</b> ${S.pend.done?'gatillo confirmado, entrada válida':S.pend.hit?'el precio ya está en la zona; esperando la vela de confirmación':'orden pendiente: esperando que el precio llegue a la zona amarilla'}. Le aviso aquí y por Telegram cuando llegue, cuando se confirme o si se cancela.</p>
   <p class="note"><b>Gatillo a esperar:</b> que al tocar la zona, una vela de 15m cierre ${up?'verde y arriba':'roja y abajo'} de la vela anterior. Sin ese cierre, no entrar.</p>
   <p class="note"><b class="dn">Escenario contrario (línea roja):</b> si una vela de 15m cierra ${up?'debajo':'encima'} de ${f(stop)}, la idea se cae y el precio podría ir hacia ${f(stop-d*risk)}. Ahí no se insiste.</p>
   <p class="note">${fav4?`4h también va ${up?'al alza':'a la baja'}: el escenario tiene más respaldo.`:`Ojo: 4h va ${t4.raw>0?'al alza':t4.raw<0?'a la baja':'de lado'}, en contra. Conviene tomar ganancia en el objetivo 1.`} Es una hipótesis, no una certeza: use siempre el stop.</p>
   <div class="row"><button id="hypal">Alerta en la zona de entrada</button><button id="hyppp">Operar en papel</button></div></div>`;
   $('#hypal').onclick=()=>{addAlert(up?'dn':'up',zone);toast('Alerta creada en la zona de entrada')};
   $('#hyppp').onclick=()=>{fillPaper({dir:d,entry:zone,stop,tp1,tp2});for(const x of document.querySelectorAll('.tabs button'))if(x.dataset.t==='pp')x.click()};
-  main.timeScale().scrollToRealTime()}
-$('#hypgo').onclick=hypothesis;$('#hypclr').onclick=()=>{clearHyp();toast('Dibujo borrado')};
+  if(!auto){const n=S.B.length,to=n+Math.round((k1+22)*900/ts);setTimeout(()=>main.timeScale().setVisibleLogicalRange({from:n-70,to}),60)}}
+$('#hypgo').onclick=()=>hypothesis(false);$('#hypclr').onclick=()=>{clearHyp();toast('Dibujo borrado')};
 function showMTF(){
   const {L,d}=S.mtf;try{showTrend()}catch{}
   $('#gl').textContent=d.dir?`${dirTxt(d.dir)} · ${d.conf}%`:'Esperar';$('#gl').className=cls(d.dir);$('#gi').style.left=(50+Math.max(-1,Math.min(1,d.v))*50)+'%';
@@ -690,7 +703,7 @@ async function prices(){const syms=[...new Set([...S.alerts.map(a=>a.sym),...S.p
   try{if(sp.length){const r=await fetch(`${API}/ticker/price?symbols=${encodeURIComponent(JSON.stringify(sp))}`);for(const t of await r.json()){S.px[t.symbol]=+t.price;onPrice(t.symbol,+t.price)}}}catch{}
   for(const x of syms.filter(x=>FUT.has(x)))try{const t=await (await fetch(`${FAPI}/ticker/price?symbol=${x}`)).json();S.px[x]=+t.price;onPrice(x,+t.price)}catch{}}
 setInterval(prices,30000);
-function onPrice(sym,px){checkAlerts(sym,px);paperTick(sym,px);autoTick(sym,px)}
+function onPrice(sym,px){pendTouch(sym,px);checkAlerts(sym,px);paperTick(sym,px);autoTick(sym,px)}
 
 // ---------- alertas ----------
 let actx=null;document.addEventListener('pointerdown',()=>{try{actx=actx||new AudioContext()}catch{}},{once:true});
