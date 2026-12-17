@@ -369,10 +369,22 @@ const LAB_STRATS={
 function labStop(R,B,i,d){const a=R.atr[i],e=B[i].close;let sw=d>0?Math.min(...B.slice(i-5,i+1).map(b=>b.low))-.2*a:Math.max(...B.slice(i-5,i+1).map(b=>b.high))+.2*a;
   let r=Math.abs(e-sw);r=Math.min(Math.max(r,a),2.5*a);return e-d*r}
 // señal en la vela i ya cerrada (misma regla en la prueba y en vivo). keys: estrategias a usar
-function labSignal(B,ctx,keys,o,i){const h=ctx.htf[i];if(!h.dir||h.adx<o.adx)return null;const d=h.dir;
-  if(o.conf&&d*ctx.sc[i]<.1)return null;const key=keys.find(k=>LAB_STRATS[k].f(ctx.R,B,i,d));if(!key)return null;
-  const stop=labStop(ctx.R,B,i,d),px=B[i].close;if(o.maxFeeR&&2*o.fee*px>o.maxFeeR*Math.abs(px-stop))return null;
-  return{d,key,stop,adx:h.adx}}
+// lista de 5 puntos (como un trader): contexto, gatillo, invalidación, riesgo/objetivo, sin contradicción
+function labPivot(B,i,d,from){let best=null;for(let j=Math.max(3,i-100);j<=i-3;j++){const b=B[j];let ok=true;
+    for(let k=1;k<=3&&ok;k++){if(d>0?(b.high<=B[j-k].high||b.high<B[j+k].high):(b.low>=B[j-k].low||b.low>B[j+k].low))ok=false}
+    if(!ok)continue;const p=d>0?b.high:b.low;if(d*(p-from)>0&&(best==null||d*(p-best)<0))best=p}return best}
+function labSignal(B,ctx,keys,o,i){const h=ctx.htf[i];if(!h.dir)return null;const d=h.dir,R=ctx.R;
+  const key=keys.find(k=>LAB_STRATS[k].f(R,B,i,d));if(!key)return null;
+  const px=B[i].close,a=R.atr[i],stop=labStop(R,B,i,d),risk=Math.abs(px-stop),cost=2*o.fee*px,tp=px+d*o.tp*risk,e21=R.ema21[i],rsi=R.rsi[i];
+  const ext=Math.abs(px-e21)/a,lvl=o.room==null&&!o.live?null:labPivot(B,i,d,px),room=lvl==null?null:Math.abs(lvl-px)/risk;
+  const f2=x=>(+x.toPrecision(6)).toLocaleString('es');
+  const ck=[
+    {n:'Contexto y ubicación',ok:h.adx>=o.adx&&(o.ext===false||ext<=2),t:`Temporalidades mayores ${d>0?'alcistas':'bajistas'} con fuerza (ADX ${Math.round(h.adx)}${h.adx>=o.adx?'':', débil'}); precio a ${ext.toFixed(1)} ATR de la EMA 21${ext<=2?', entrada en zona':', muy estirado: sería perseguir el precio'}`},
+    {n:'Gatillo confirmado',ok:true,t:`${LAB_STRATS[key].name}, al cierre de la vela`},
+    {n:'Invalidación clara',ok:d*(px-stop)>0,t:`La idea se cae si el precio ${d>0?'baja de':'sube de'} ${f2(stop)} (${d>0?'debajo del último mínimo':'encima del último máximo'})`},
+    {n:'Riesgo y objetivo',ok:!(o.maxFeeR&&cost>o.maxFeeR*risk),t:`Arriesga ${f2(risk)} para ganar ${f2(o.tp*risk)}; la comisión es ${Math.round(cost/risk*100)}% del riesgo${cost>o.maxFeeR*risk?', demasiado alta':''}`},
+    {n:'Sin contradicción',ok:(!o.conf||d*ctx.sc[i]>=.1)&&(o.rsix===false||rsi==null||(d>0?rsi<75:rsi>25))&&(o.room!==true||room==null||room>=1),t:`Indicadores ${d*ctx.sc[i]>=.1?'a favor':'no acompañan'} (consenso ${Math.round(d*ctx.sc[i]*100)}); RSI ${rsi==null?'—':Math.round(rsi)}${rsi!=null&&(d>0?rsi>=75:rsi<=25)?' extremo':''}; ${room==null?`sin ${d>0?'resistencia':'soporte'} cercana`:`${d>0?'resistencia':'soporte'} en ${f2(lvl)} a ${room.toFixed(1)} veces el riesgo${room<1?' (cerca: puede frenar, conviene tomar parte de la ganancia ahí)':''}`}`}];
+  return{d,key,stop,tp,adx:h.adx,ck,ok:ck.every(c=>c.ok)}}
 // prueba en un par. o: tp (R), fee (por lado), adx (mínimo 4h), conf (consenso a favor). Entrada en la apertura siguiente, stop antes que objetivo, salida a las 48 velas
 function labRun(B,ctx,keys,o){keys=[].concat(keys);const T=[];let pos=null;
   for(let i=60;i<B.length-1;i++){
@@ -380,7 +392,7 @@ function labRun(B,ctx,keys,o){keys=[].concat(keys);const T=[];let pos=null;
       if(pos.d>0?b.low<=pos.stop:b.high>=pos.stop)ex=pos.stop;else if(pos.d>0?b.high>=pos.tp:b.low<=pos.tp)ex=pos.tp;else if(i-pos.i>=48)ex=b.close;
       if(ex!=null){const risk=Math.abs(pos.e-pos.stop),r=(pos.d*(ex-pos.e)-o.fee*(pos.e+ex))/risk;T.push({t:B[pos.i].time,d:pos.d,r,k:pos.k});pos=null}
       continue}
-    const g=labSignal(B,ctx,keys,o,i);if(!g)continue;
+    const g=labSignal(B,ctx,keys,o,i);if(!g||!g.ok)continue;
     const e=B[i+1].open,risk=Math.abs(e-g.stop);if(!(risk>0)||g.d*(e-g.stop)<=0)continue;
     pos={d:g.d,e,stop:g.stop,tp:e+g.d*o.tp*risk,i:i+1,k:g.key}}
   return T}
@@ -863,19 +875,24 @@ const SCAN={slot:-1,busy:false,seen:store.get('scanSeen',{}),log:store.get('scan
 async function scan(force){if(SCAN.busy)return;const keys=actKeys();const M=MODE();SCAN.slot=Math.floor(Date.now()/(M.s*1000));if(!keys.length){showScan();return}SCAN.busy=true;
   for(const sym of LAB_PAIRS){try{
     const r=await fetch(`${KL(sym)}&interval=${M.tf}&limit=1000`);if(!r.ok)continue;
-    const B=closedBars((await r.json()).map(toBar),M.s);if(B.length<300)continue;const ctx=labCtx(B,OFF,M),i=B.length-1,g=labSignal(B,ctx,keys,labOpt(),i);
+    const B=closedBars((await r.json()).map(toBar),M.s);if(B.length<300)continue;const ctx=labCtx(B,OFF,M),i=B.length-1,g=labSignal(B,ctx,keys,{...labOpt(),live:true},i);
     if(!g)continue;const id=sym+'|'+B[i].time;if(SCAN.seen[id])continue;SCAN.seen[id]=Date.now();
     const px=S.px[sym]||B[i].close;if(g.d*(px-g.stop)<=0)continue;const risk=Math.abs(px-g.stop),tp=px+g.d*LAB.tp*risk;
-    const e={sym,d:g.d,key:g.key,entry:px,stop:g.stop,tp,adx:g.adx,t:Date.now(),tf:M.tf,maxMs:48*M.s*1000};SCAN.log.unshift(e);SCAN.log=SCAN.log.slice(0,30);
+    const e={sym,d:g.d,key:g.key,entry:px,stop:g.stop,tp,adx:g.adx,t:Date.now(),tf:M.tf,maxMs:48*M.s*1000,ok:g.ok,ck:g.ck.map(c=>({n:c.n,ok:c.ok,t:c.t}))};SCAN.log.unshift(e);SCAN.log=SCAN.log.slice(0,30);
+    if(!g.ok)continue;
     const opened=openAuto(e);
-    fire(`${nameOf(sym)}: ENTRADA ${g.d>0?'LARGO':'CORTO'} · ${LAB_STRATS[g.key].name}\nEntrada ${fmt(px)} · Stop ${fmt(g.stop)} · Objetivo ${fmt(tp)} (${String(LAB.tp).replace('.',',')} veces el riesgo)\nVelas de ${M.tf}. Respaldo: ${M.hn[0]} y ${M.hn[1]} ${g.d>0?'alcistas':'bajistas'}, ADX ${M.hn[0]} ${Math.round(g.adx)}, indicadores a favor.${opened?' Entrada automática abierta.':''}`);
+    fire(`${nameOf(sym)}: ${g.d>0?'COMPRA (sube)':'VENTA (baja)'} · velas de ${M.tf}\nEntrada ${fmt(px)} · Stop ${fmt(g.stop)} · Objetivo ${fmt(tp)} (${String(LAB.tp).replace('.',',')} veces el riesgo)\n`+e.ck.map(c=>`✔ ${c.n}: ${c.t}`).join('\n')+(opened?'\nEntrada automática abierta.':''));
   }catch{}}
   const old=Date.now()-5*86400e3;for(const k in SCAN.seen)if(SCAN.seen[k]<old)delete SCAN.seen[k];store.set('scanSeen',SCAN.seen);store.set('scanLog',SCAN.log);
   SCAN.busy=false;SCAN.at=Date.now();showScan()}
 function showScan(){const k=actKeys();
   let h=k.length?`<div class="card"><span class="note">${esc(MODE().name)} · vigilando BTC, ETH, SOL, BNB, XRP, DOGE y Oro al cierre de cada vela de ${MODE().tf}${SCAN.at?' · revisado '+new Date(SCAN.at).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}):''}</span><div><b>Estrategias activas:</b> ${k.map(x=>esc(LAB_STRATS[x].name)).join(', ')}</div><p class="note">Solo da entrada si ${MODE().hn[0]} y ${MODE().hn[1]} van en la misma dirección, con fuerza, y los indicadores acompañan. Le avisa aquí y por Telegram.${LAB.rows?'':' Aún no se ha corrido el laboratorio: son las estrategias que mejor salieron en las pruebas previas.'}</p>`
     :`<div class="card"><span class="note">Vigilancia de entradas</span><div><b>Sin estrategias activas.</b></div><p class="note">El laboratorio no encontró estrategias que ganen en las dos mitades. No se darán entradas. Vea la pestaña Estrategias.</p>`;
-  if(SCAN.log.length)h+=`<table><tbody>${SCAN.log.slice(0,5).map(e=>`<tr><td>${esc(nameOf(e.sym))} <span class="${cls(e.d)}">${e.d>0?'Largo':'Corto'}</span><br><span class="note">${esc(LAB_STRATS[e.key]?LAB_STRATS[e.key].name:e.key)} · ${esc(when(e.t/1000+OFF))}</span></td><td class="r">${fmt(e.entry)}<br><span class="note">stop ${fmt(e.stop)} · obj ${fmt(e.tp)}</span></td></tr>`).join('')}</tbody></table>`;
+  for(const [j,e] of SCAN.log.slice(0,5).entries()){const ok=e.ok!==false;
+    h+=`<details class="sigck" ${j===0?'open':''}><summary><b>${esc(nameOf(e.sym))}</b> <span class="${cls(e.d)}">${e.d>0?'Compra':'Venta'}</span> · ${esc(when(e.t/1000+OFF))} · ${ok?'<b class="up">Válida: 5 de 5</b>':`<b class="dn">Incompleta, no entrar (${(e.ck||[]).filter(c=>c.ok).length} de 5)</b>`}</summary>
+      <div class="note">Entrada ${fmt(e.entry)} · stop ${fmt(e.stop)} · objetivo ${fmt(e.tp)}</div>
+      ${(e.ck||[]).map(c=>`<div style="margin:4px 0"><b class="${c.ok?'up':'dn'}">${c.ok?'✔':'✖'} ${esc(c.n)}</b><br><span class="note">${esc(c.t)}</span></div>`).join('')}</details>`}
+  if(SCAN.log.length)h+=`<p class="note">Cada señal se revisa con 5 puntos, como lo haría un trader: dónde está el precio (contexto), si la vela cerró confirmando (gatillo), dónde se cae la idea (stop), si lo que puede ganar justifica lo que arriesga después de comisión, y que nada importante la contradiga. Si falta uno, dice "Incompleta, no entrar" y no abre nada. Que esté completa no garantiza que gane: solo que cumple las reglas.</p>`;
   $('#scanbox').innerHTML=h+'</div>'}
 setInterval(()=>{const ms=MODE().s*1000;if(Math.floor(Date.now()/ms)!==SCAN.slot&&Date.now()%ms>10e3)scan()},15000);
 showLab();showScan();
