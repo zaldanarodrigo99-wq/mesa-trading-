@@ -101,6 +101,8 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
     </div>
     <div class="tab on" id="t-sig">
       <div id="trendbox"></div>
+      <div class="row"><button id="hypgo" class="on" style="flex:1">Dibujar posible entrada e hipótesis</button><button id="hypclr">Borrar dibujo</button></div>
+      <div id="hypo"></div>
       <div id="gauge"><span class="note">Visión general de 4 temporalidades (15m, 1h, 4h, 1D). Es contexto, no una orden de entrar.</span><b id="gl">Analizando…</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
       <table><thead><tr><th>Temp.</th><th>Tendencia</th><th class="r">Consenso</th><th class="r">RSI</th><th class="r">ADX</th></tr></thead><tbody id="mtf"></tbody></table>
       <div class="row"><label class="note"><input type="checkbox" id="auto"> Entradas automáticas: el sistema abre, sigue y cierra entradas solo (con las estrategias ganadoras del laboratorio)</label></div>
@@ -178,7 +180,7 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
       <h3 style="margin-top:0">Laboratorio: ¿qué estrategias ganan de verdad?</h3>
       <p class="note">Prueba todas las estrategias con meses de velas en BTC, ETH, SOL, BNB, XRP, DOGE y Oro (XAUUSD, contrato de oro de Binance Futuros). Solo cuentan entradas respaldadas por el gráfico: las dos temporalidades de respaldo en la misma dirección, tendencia con fuerza (ADX de 20 o más) y la mayoría de los indicadores a favor. Descarta las entradas con stop demasiado corto (donde la comisión se comería más del 10% de lo arriesgado): en las pruebas eran las que más perdían, sobre todo en zonas laterales. Incluye la comisión.</p>
       <div class="params">
-        <label style="grid-column:1/-1">Modo<select id="labmode"></select></label>
+        <label style="grid-column:1/-1;display:none">Modo<select id="labmode"></select></label>
         <label>Meses de historia<select id="labm"><option value="1">1</option><option value="3">3</option><option value="6">6</option><option value="12">12</option></select></label>
         <label>Comisión por lado<select id="labfee"><option value="0.1">0,1% (spot)</option><option value="0.075">0,075% (spot pagando con BNB)</option><option value="0.05">0,05% (futuros)</option><option value="0.02">0,02% (futuros con orden límite)</option></select></label>
         <label>Objetivo (veces el riesgo)<select id="labtp"><option value="1.5">1,5</option><option value="2">2</option><option value="3">3</option></select></label>
@@ -440,7 +442,7 @@ const OSC=[
   ['mom','Momentum 10',[['mom','#a3e635']],[0]],['cmf','Chaikin MF 20',[['cmf','#38bdf8','hist']],[0]],['ao','Awesome Osc.',[['ao','#16c784','hist']],[0]],
   ['trix','TRIX 15',[['trix','#e879f9']],[0]]];
 
-const S={px:{},mtf:null,plan:null,planLines:[],alerts:store.get('alerts',[]),paper:store.get('paper',{cash:10000,pos:[],hist:[]}),sym:store.get('sym','BTCUSDT'),tf:store.get('tf','1h'),B:[],R:null,ws:null,ov:{},panes:[],bt:null,on:store.get('on',{ovl:['ema21','ema50','bb'],osc:['rsi','macd']})};
+const S={px:{},mtf:null,plan:null,planLines:[],alerts:store.get('alerts',[]),paper:store.get('paper',{cash:10000,pos:[],hist:[]}),sym:store.get('sym','BTCUSDT'),tf:store.get('tf','15m'),B:[],R:null,ws:null,ov:{},panes:[],bt:null,on:store.get('on',{ovl:['ema21','ema50','bb'],osc:['rsi','macd']})};
 const cv=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 const base=()=>({autoSize:true,layout:{background:{color:'transparent'},textColor:cv('--mut'),fontFamily:'Red Hat Text, system-ui'},grid:{vertLines:{color:cv('--grid')},horzLines:{color:cv('--grid')}},rightPriceScale:{borderVisible:false,minimumWidth:78},timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false},crosshair:{mode:0}});
 const fmt=x=>x==null||!isFinite(x)?'—':x.toLocaleString('es',{maximumFractionDigits:Math.abs(x)>=100?2:Math.abs(x)>=1?3:6});
@@ -618,6 +620,40 @@ function showTrend(){const {L}=S.mtf,m=MODE();const want=[m.tf,m.hn[0],m.hn[1]].
   $('#trendbox').innerHTML=`<div class="card"><span class="note">Fuerza y dirección de la tendencia</span>
   ${rows.map(r=>`<div style="display:flex;align-items:center;gap:8px;margin:6px 0;${r.use?'':'opacity:.55'}"><b style="width:34px">${r.tf}</b><span class="${cls(r.t.raw)}" style="width:72px">${r.t.raw>0?'▲ Sube':r.t.raw<0?'▼ Baja':'◆ Lateral'}</span><div style="flex:1;height:8px;background:#ffffff18;border-radius:4px"><i style="display:block;height:8px;border-radius:4px;width:${r.t.pct}%;background:${r.t.raw>0?cv('--up'):r.t.raw<0?cv('--dn'):cv('--mut')}"></i></div><span class="note" style="width:100px;text-align:right;white-space:nowrap;line-height:1.2">${r.t.f}<br>ADX ${Math.round(r.t.adx)}</span></div>`).join('')}
   <p class="note" style="margin-bottom:0">${verdict}. Para entradas se usan ${esc(m.tf)}, ${esc(m.hn[0])} y ${esc(m.hn[1])} (las otras se ven más claras). La dirección sale de la EMA 21 contra la EMA 50; la fuerza, del ADX: menos de 20 es débil o lateral, más de 30 es fuerte.</p></div>`}
+// ---------- posible entrada e hipótesis (15m) ----------
+const TFSEC={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,'1w':604800};S.hyp=[];
+function clearHyp(){for(const x of S.hyp)try{main.removeSeries(x)}catch{}S.hyp=[];for(const l of S.planLines)candles.removePriceLine(l);S.planLines=[];$('#hypo').innerHTML=''}
+function hypLine(pts,color){const x=main.addLineSeries({color,lineWidth:2,lineStyle:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+  const seen=new Set();x.setData(pts.filter(p=>!seen.has(p.time)&&seen.add(p.time)));S.hyp.push(x)}
+function hypothesis(){if(!S.mtf||S.mtf.sym!==S.sym){toast('Esperando el análisis…');return}clearHyp();
+  const L=S.mtf.L,a=L[0].a,R=a.R,i=a.i,B=L[0].B,t15=trendOf(L[0].a),t1=trendOf(L[1].a),t4=trendOf(L[2].a),px=S.px[S.sym]||B[B.length-1].close,atr=R.atr[i],e21=R.ema21[i];
+  const T0=S.B[S.B.length-1].time,st=900,P=(k,v)=>({time:T0+Math.max(1,Math.round(k*st/ (TFSEC[S.tf]||900)))*(TFSEC[S.tf]||900),value:v}),f=fmt;
+  const d=t15.raw&&t15.raw===t1.raw?t15.raw:0;
+  if(!d){const lo=Math.min(...B.slice(-33,-1).map(b=>b.low)),hi=Math.max(...B.slice(-33,-1).map(b=>b.high));
+    S.planLines=[candles.createPriceLine({price:hi,color:cv('--up'),lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'Techo del rango'}),candles.createPriceLine({price:lo,color:cv('--dn'),lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'Piso del rango'})];
+    $('#hypo').innerHTML=`<div class="card"><span class="note">Hipótesis en 15m · ${esc(nameOf(S.sym))}</span><div class="big">Esperar: sin tendencia clara</div>
+    <p class="note">15m va ${t15.raw>0?'subiendo':t15.raw<0?'bajando':'de lado'} y 1h va ${t1.raw>0?'subiendo':t1.raw<0?'bajando':'de lado'}: no coinciden. Lo más probable es que el precio siga moviéndose entre ${f(lo)} y ${f(hi)} (las últimas 8 horas).</p>
+    <p class="note"><b class="up">Si cierra una vela de 15m arriba de ${f(hi)}</b> y 1h acompaña, se buscaría compra en el retroceso. <b class="dn">Si cierra abajo de ${f(lo)}</b>, se buscaría venta. Dentro del rango no hay entrada.</p></div>`;return}
+  const swing=d>0?Math.min(...B.slice(i-7,i+1).map(b=>b.low)):Math.max(...B.slice(i-7,i+1).map(b=>b.high));
+  const far=d*(px-e21)/atr,zone=far>0.6?e21+d*.2*atr:px,inZone=zone===px;
+  let risk=Math.max(atr,d*(zone-swing)+.2*atr);risk=Math.min(risk,2.5*atr);const stop=zone-d*risk,tp1=zone+d*1.5*risk;
+  const piv=labPivot(B,i,d,zone),lim=d>0?Math.max(tp1,px):Math.min(tp1,px),tp2=piv!=null&&d*(piv-lim)>0?piv:(d*(zone+d*2.5*risk-lim)>0?zone+d*2.5*risk:lim+d*risk);
+  const k1=inZone?1:4;
+  hypLine([P(0,px),P(k1,zone),P(k1+10,tp1),P(k1+18,tp2)],cv('--up'));
+  hypLine([P(0,px),P(k1,zone),P(k1+4,stop),P(k1+10,stop-d*risk)],cv('--dn'));
+  drawPlan({dir:d,entry:zone,stop,tp1,tp2});
+  const up=d>0,fav4=t4.raw===d;
+  $('#hypo').innerHTML=`<div class="card"><span class="note">Hipótesis en 15m · ${esc(nameOf(S.sym))}</span><div class="big ${cls(d)}">${up?'Posible COMPRA':'Posible VENTA'} ${inZone?'cerca de':'en'} ${f(zone)}</div>
+  <div class="kv"><span>Entrada</span><b>${f(zone)}</b><span>Stop</span><b class="dn">${f(stop)}</b><span>Objetivo 1</span><b class="up">${f(tp1)}</b><span>Objetivo 2</span><b class="up">${f(tp2)}</b></div>
+  <p class="note"><b class="up">Escenario principal (línea verde):</b> 15m y 1h van ${up?'al alza':'a la baja'} (fuerza ${t15.f} y ${t1.f}). ${inZone?`El precio ya está en zona de entrada, junto a la EMA 21 (${f(e21)}).`:`El precio está estirado; lo esperado es que ${up?'retroceda':'rebote'} hasta ${f(zone)}, junto a la EMA 21,`} y desde ahí ${up?'vuelva a subir':'vuelva a caer'} hacia ${f(tp1)} y luego ${f(tp2)}${piv!=null&&tp2===piv?` (${up?'resistencia':'soporte'} anterior)`:''}.</p>
+  <p class="note"><b>Gatillo a esperar:</b> que al tocar la zona, una vela de 15m cierre ${up?'verde y arriba':'roja y abajo'} de la vela anterior. Sin ese cierre, no entrar.</p>
+  <p class="note"><b class="dn">Escenario contrario (línea roja):</b> si una vela de 15m cierra ${up?'debajo':'encima'} de ${f(stop)}, la idea se cae y el precio podría ir hacia ${f(stop-d*risk)}. Ahí no se insiste.</p>
+  <p class="note">${fav4?`4h también va ${up?'al alza':'a la baja'}: el escenario tiene más respaldo.`:`Ojo: 4h va ${t4.raw>0?'al alza':t4.raw<0?'a la baja':'de lado'}, en contra. Conviene tomar ganancia en el objetivo 1.`} Es una hipótesis, no una certeza: use siempre el stop.</p>
+  <div class="row"><button id="hypal">Alerta en la zona de entrada</button><button id="hyppp">Operar en papel</button></div></div>`;
+  $('#hypal').onclick=()=>{addAlert(up?'dn':'up',zone);toast('Alerta creada en la zona de entrada')};
+  $('#hyppp').onclick=()=>{fillPaper({dir:d,entry:zone,stop,tp1,tp2});for(const x of document.querySelectorAll('.tabs button'))if(x.dataset.t==='pp')x.click()};
+  main.timeScale().scrollToRealTime()}
+$('#hypgo').onclick=hypothesis;$('#hypclr').onclick=()=>{clearHyp();toast('Dibujo borrado')};
 function showMTF(){
   const {L,d}=S.mtf;try{showTrend()}catch{}
   $('#gl').textContent=d.dir?`${dirTxt(d.dir)} · ${d.conf}%`:'Esperar';$('#gl').className=cls(d.dir);$('#gi').style.left=(50+Math.max(-1,Math.min(1,d.v))*50)+'%';
@@ -790,7 +826,7 @@ function preText(sym,c){const L=c.dir>0,f=fmt;
 Escenario esperado: que el precio ${L?'retroceda':'rebote'} hacia ${f(c.zone)} (${c.zone===c.e21?'EMA 21 de 1h':`${L?'soporte':'resistencia'} de 1h; EMA 21 en ${f(c.e21)}`}) y desde ahí ${L?'vuelva a subir':'vuelva a caer'}${c.brk?`, o que ${L?'rompa y cierre arriba de':'rompa y cierre debajo de'} ${f(c.brk)}`:''}.
 Entrada posible: ${f(c.zone)} · Stop: ${f(c.stop)} · Objetivo: ${f(c.tp)}.
 Precio actual: ${f(c.px)}. Le aviso si se confirma.`}
-function preCheck(){const {sym,L,d}=S.mtf,c=scenario(L,d);S.pre=c;
+function preCheck(){const {sym,L,d}=S.mtf;let c=scenario(L,d);if(c&&(trendOf(L[0].a).raw!==c.dir||trendOf(L[1].a).raw!==c.dir))c=null;S.pre=c;
   $('#prebox').innerHTML=c?`<div class="card"><span class="note">Pre-aviso: posible entrada en formación</span><div class="big ${cls(c.dir)}">${c.dir>0?'Largo':'Corto'} si ${c.dir>0?'retrocede a':'rebota a'} ${fmt(c.zone)}</div><p class="note" style="white-space:pre-wrap">${esc(preText(sym,c).split('\n').slice(1).join('\n'))}</p><div class="row"><button id="predraw">Ver en gráfico</button><button id="prealert">Alerta en la zona</button></div></div>`:'';
   if(!c)return;
   $('#predraw').onclick=()=>drawPlan({dir:c.dir,entry:c.zone,stop:c.stop,tp1:c.tp,tp2:c.tp});
@@ -843,7 +879,7 @@ $('#pastebtn').onclick=async()=>{let t='';try{t=await navigator.clipboard.readTe
 // ---------- laboratorio y vigilancia en vivo ----------
 const LAB_PAIRS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','XAUUSDT'];const pairName=s=>s==='XAUUSDT'?'Oro (XAUUSD)':s.replace('USDT','');
 var LAB=Object.assign({t:0,rows:null,comb:null,act:{supertrend:true,macd:true},tp:1.5,months:6},store.get('lab',{}));
-if(LAB.v!==9){LAB.v=9;LAB.mode='corto';LAB.months=3;LAB.rows=null;LAB.comb=null;LAB.t=0;LAB.act={supertrend:true,macd:true}}if(!LAB.fee)LAB.fee=0.1;if(LAB.gold!==2){LAB.gold=2;LAB.rows=null;LAB.comb=null;LAB.t=0}
+if(LAB.v!==11){if(LAB.v!==9){LAB.rows=null;LAB.comb=null;LAB.t=0;LAB.act={supertrend:true,macd:true}}if(LAB.mode!=='corto'){LAB.rows=null;LAB.comb=null;LAB.t=0}LAB.v=11;LAB.mode='corto';LAB.months=3}if(!LAB.fee)LAB.fee=0.1;if(LAB.gold!==2){LAB.gold=2;LAB.rows=null;LAB.comb=null;LAB.t=0}
 
 const labOpt=()=>({tp:+LAB.tp,fee:LAB.fee/100,adx:20,conf:true,maxFeeR:.1}),actKeys=()=>Object.keys(LAB_STRATS).filter(k=>LAB.act[k]);
 $('#labmode').innerHTML=Object.entries(LAB_MODES).map(([k,m])=>`<option value="${k}">${esc(m.name)}</option>`).join('');
