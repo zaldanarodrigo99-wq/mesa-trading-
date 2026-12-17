@@ -782,9 +782,9 @@ function saveAuto(){store.set('autoT',AUTO);showAuto();refreshMarkers()}
 function barAt(ms){const t=ms/1000+OFF;let lo=0,hi=S.B.length-1;if(!S.B.length||t<S.B[0].time)return null;while(lo<hi){const m=(lo+hi+1)>>1;if(S.B[m].time<=t)lo=m;else hi=m-1}return S.B[lo].time}
 function refreshMarkers(){const mk=[...(S.btMk||[])];
   for(const x of AUTO.log.filter(x=>x.sym===S.sym)){const a=barAt(x.t0),b=barAt(x.t1);
-    if(a)mk.push({time:a,position:x.dir>0?'belowBar':'aboveBar',color:'#f0b90b',shape:x.dir>0?'arrowUp':'arrowDown',text:x.dir>0?'L':'S'});
-    if(b)mk.push({time:b,position:'aboveBar',color:x.R>0?cv('--up'):cv('--dn'),shape:'circle',text:(x.R>0?'+':'')+x.R.toFixed(1)+'R'})}
-  const a=AUTO.act[S.sym];if(a){const t=barAt(a.t0);if(t)mk.push({time:t,position:a.dir>0?'belowBar':'aboveBar',color:'#f0b90b',shape:a.dir>0?'arrowUp':'arrowDown',text:'Activa'})}
+    if(a)mk.push({time:a,position:x.dir>0?'belowBar':'aboveBar',color:x.dir>0?cv('--up'):cv('--dn'),shape:x.dir>0?'arrowUp':'arrowDown',text:x.dir>0?'Compra':'Venta'});
+    if(b)mk.push({time:b,position:'aboveBar',color:x.R>0?cv('--up'):cv('--dn'),shape:'circle',text:'Cierre '+(x.R>0?'+':'')+x.R.toFixed(1)+'R'})}
+  const a=AUTO.act[S.sym];if(a){const t=barAt(a.t0);if(t)mk.push({time:t,position:a.dir>0?'belowBar':'aboveBar',color:a.dir>0?cv('--up'):cv('--dn'),shape:a.dir>0?'arrowUp':'arrowDown',text:a.dir>0?'Compra abierta':'Venta abierta'})}
   try{candles.setMarkers(mk.sort((x,y)=>x.time-y.time))}catch{}}
 function openAuto(g){const {sym}=g;if(!AUTO.on||AUTO.act[sym])return false;
   AUTO.act[sym]={sym,dir:g.d,entry:g.entry,stop:g.stop,tp1:g.tp,tp2:g.tp,strat:g.key,maxMs:g.maxMs,t0:Date.now()};saveAuto();
@@ -796,7 +796,7 @@ function autoTick(sym,px){const a=AUTO.act[sym];if(!a)return;let exit=null,why='
   fire(`${sym}: entrada automática cerrada por ${why} (${R>0?'+':''}${R.toFixed(1)}R)`)}
 function showAuto(){const a=AUTO.act[S.sym],L=AUTO.log,w=L.filter(x=>x.R>0).length,tot=L.reduce((s,x)=>s+x.R,0),px=S.px[S.sym];
   let h='';
-  if(a){const r=px?a.dir*(px-a.entry)/Math.abs(a.entry-a.stop):0;h+=`<div class="card"><span class="note">Entrada automática activa · ${esc(when(a.t0/1000+OFF))}${a.strat&&LAB_STRATS[a.strat]?' · '+esc(LAB_STRATS[a.strat].name):''}</span><div class="big ${cls(a.dir)}">${a.dir>0?'Largo':'Corto'} en ${fmt(a.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(a.stop)}</b><span>Objetivo</span><b class="up">${fmt(a.tp1)}</b><span>Va</span><b class="${r>=0?'up':'dn'}">${(r>=0?'+':'')+r.toFixed(2)}R</b></div></div>`}
+  if(a){const r=px?a.dir*(px-a.entry)/Math.abs(a.entry-a.stop):0;h+=`<div class="card"><span class="note">Entrada automática activa · ${esc(when(a.t0/1000+OFF))}${a.strat&&LAB_STRATS[a.strat]?' · '+esc(LAB_STRATS[a.strat].name):''}</span><div class="big ${cls(a.dir)}">${a.dir>0?'Compra (sube)':'Venta (baja)'} en ${fmt(a.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(a.stop)}</b><span>Objetivo</span><b class="up">${fmt(a.tp1)}</b><span>Va</span><b class="${r>=0?'up':'dn'}">${(r>=0?'+':'')+r.toFixed(2)}R</b></div></div>`}
   else if(AUTO.on)h+=`<p class="note">Sin entrada activa en ${esc(S.sym)}. Se abre una cuando una estrategia ganadora del laboratorio da entrada a favor de ${esc(MODE().hn[0])} y ${esc(MODE().hn[1])}.</p>`;
   if(L.length)h+=`<div class="stats"><div><span>Entradas cerradas</span><b>${L.length}</b></div><div><span>Acierto</span><b>${Math.round(w/L.length*100)}%</b></div><div><span>Resultado total</span><b class="${tot>=0?'up':'dn'}">${(tot>=0?'+':'')+tot.toFixed(1)}R</b></div><div><span>Por entrada</span><b>${(tot/L.length).toFixed(2)}R</b></div></div>
     <details><summary>Historial de entradas automáticas</summary><table><tbody>${L.slice(0,30).map(x=>`<tr><td>${esc(x.sym)} ${x.dir>0?'Largo':'Corto'}${x.strat&&LAB_STRATS[x.strat]?' · '+esc(LAB_STRATS[x.strat].name):''}<br><span class="note">${esc(when(x.t0/1000+OFF))} · ${esc(x.why)}</span></td><td class="r">${fmt(x.entry)} → ${fmt(x.exit)}</td><td class="r ${x.R>0?'up':'dn'}">${(x.R>0?'+':'')+x.R.toFixed(1)}R</td></tr>`).join('')}</tbody></table><button id="autoclr">Borrar historial</button></details>
