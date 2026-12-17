@@ -102,7 +102,8 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
     <div class="tab on" id="t-sig">
       <div id="gauge"><span class="note">Señal de 4 temporalidades (15m, 1h, 4h, 1D)</span><b id="gl">Analizando…</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
       <table><thead><tr><th>Temp.</th><th>Tendencia</th><th class="r">Consenso</th><th class="r">RSI</th><th class="r">ADX</th></tr></thead><tbody id="mtf"></tbody></table>
-      <div class="row"><label class="note"><input type="checkbox" id="auto"> Entradas automáticas: el sistema abre, sigue y cierra entradas solo</label></div>
+      <div class="row"><label class="note"><input type="checkbox" id="auto"> Entradas automáticas: el sistema abre, sigue y cierra entradas solo (con las estrategias ganadoras del laboratorio)</label></div>
+      <div id="scanbox"></div>
       <div id="prebox"></div>
       <div id="autobox"></div>
       <div id="plan"></div>
@@ -173,12 +174,25 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
       <p class="note">A Telegram le llegan los pre-avisos, las entradas automáticas, sus cierres y todas las alertas, mientras la página esté abierta.</p>
     </div>
     <div class="tab" id="t-bt">
+      <h3 style="margin-top:0">Laboratorio: ¿qué estrategias ganan de verdad?</h3>
+      <p class="note">Prueba todas las estrategias con meses de velas en BTC, ETH, SOL, BNB, XRP, DOGE y Oro (XAUUSD, contrato de oro de Binance Futuros). Solo cuentan entradas respaldadas por el gráfico: las dos temporalidades de respaldo en la misma dirección, tendencia con fuerza (ADX de 20 o más) y la mayoría de los indicadores a favor. Descarta las entradas con stop demasiado corto (donde la comisión se comería más del 10% de lo arriesgado): en las pruebas eran las que más perdían, sobre todo en zonas laterales. Incluye la comisión.</p>
+      <div class="params">
+        <label style="grid-column:1/-1">Modo<select id="labmode"></select></label>
+        <label>Meses de historia<select id="labm"><option value="1">1</option><option value="3">3</option><option value="6">6</option><option value="12">12</option></select></label>
+        <label>Comisión por lado<select id="labfee"><option value="0.1">0,1% (spot)</option><option value="0.075">0,075% (spot pagando con BNB)</option><option value="0.05">0,05% (futuros)</option><option value="0.02">0,02% (futuros con orden límite)</option></select></label>
+        <label>Objetivo (veces el riesgo)<select id="labtp"><option value="1.5">1,5</option><option value="2">2</option><option value="3">3</option></select></label>
+      </div>
+      <div class="row"><button id="labgo" class="on" style="flex:1">Probar todas las estrategias</button></div>
+      <p class="note" id="labst"></p>
+      <div id="labres"></div>
+      <details><summary>Probar una estrategia simple en el gráfico actual</summary>
       <div class="row"><select id="strat" style="flex:1" aria-label="Estrategia"></select></div>
       <div class="params" id="prm"></div>
       <div class="row"><label class="note">Comisión por lado (%) <input id="fee" type="number" step="0.01" value="0.1" style="width:80px"></label><button id="run" class="on">Probar</button></div>
       <div class="stats" id="stats"></div>
       <p class="note">Solo compras (spot). La señal se evalúa al cierre de la vela y se entra en la apertura de la siguiente, sin mirar al futuro. Resultados pasados no garantizan resultados futuros.</p>
       <table><thead><tr><th>Entrada</th><th>Salida</th><th class="r">Resultado</th></tr></thead><tbody id="trades"></tbody></table>
+      </details>
     </div>
   </aside>
 </main>
@@ -323,6 +337,62 @@ function tradePlan(dir,a){if(!dir||!a.atr)return null;const px=a.close,atr=a.atr
   else{const r=a.lv.res.find(l=>l.p>px+.3*atr);stop=r?Math.min(r.p+.3*atr,px+3*atr):px+1.5*atr;stop=Math.max(stop,px+atr)}
   const risk=Math.abs(px-stop),tp1=px+dir*1.5*risk,far=(dir>0?a.lv.res:a.lv.sup).find(l=>dir*(l.p-tp1)>0),tp2=far?far.p:px+dir*3*risk;
   return{dir,entry:px,stop,tp1,tp2,rr:Math.abs(tp2-px)/risk}}
+/* ---------- laboratorio: estrategias + filtro de temporalidades mayores ---------- */
+function resample(B,s,off){const o=[];let c=null;
+  for(const b of B){const k=Math.floor((b.time-off)/s)*s+off;
+    if(!c||c.time!==k){c={time:k,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume};o.push(c)}
+    else{c.high=Math.max(c.high,b.high);c.low=Math.min(c.low,b.low);c.close=b.close;c.volume+=b.volume}}
+  return o}
+function htfPrep(B){const c=B.map(b=>b.close),h=B.map(b=>b.high),l=B.map(b=>b.low),tr=trueRange(h,l,c);
+  const pdm=h.map((x,i)=>{if(!i)return null;const u=x-h[i-1],d=l[i-1]-l[i];return u>d&&u>0?u:0}),mdm=l.map((x,i)=>{if(!i)return null;const u=h[i]-h[i-1],d=l[i-1]-x;return d>u&&d>0?d:0});
+  const at=rma(tr.map((x,i)=>i?x:null),14),pdi=zip(rma(pdm,14),at,(a,b)=>b?100*a/b:0),mdi=zip(rma(mdm,14),at,(a,b)=>b?100*a/b:0);
+  return{B,c,e21:ema(c,21),e50:ema(c,50),adx:rma(zip(pdi,mdi,(a,b)=>a+b?100*Math.abs(a-b)/(a+b):0),14)}}
+// dirección de 4h y 1D usando solo velas ya cerradas al momento t (t = hora de cierre de la vela de 1h)
+function htfAt(H4,HD,t,h4s,hds){
+  const last=(H,s)=>{let lo=0,hi=H.B.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(H.B[m].time+s<=t){r=m;lo=m+1}else hi=m-1}return r};
+  const a=last(H4,h4s),d=last(HD,hds);if(a<0||d<0)return{dir:0,adx:0};
+  const c4=H4.c[a],e21=H4.e21[a],e50=H4.e50[a],cd=HD.c[d],d21=HD.e21[d];if(e50==null||d21==null)return{dir:0,adx:0};
+  const up=c4>e50&&e21>e50&&cd>d21,dn=c4<e50&&e21<e50&&cd<d21;return{dir:up?1:dn?-1:0,adx:H4.adx[a]||0}}
+const LAB_STRATS={
+  retroceso:{name:'Fin de retroceso (pequeño o grande)',f(R,B,i,d){const a=R.atr[i];if(!a)return false;
+    let touched=false,deep=0;for(let k=i-6;k<i;k++){if(k<1)continue;const ext=d>0?B[k].low:B[k].high;if(d*(ext-(R.ema21[k]+d*.3*a))<=0)touched=true;if(R.rsi[k]!=null&&(d>0?R.rsi[k]<45:R.rsi[k]>55))touched=true}
+    return touched&&d*(R.close[i]-R.ema9[i])>0&&d*(R.close[i]-(d>0?B[i-1].high:B[i-1].low))>0&&R.macdH[i]!=null&&d*(R.macdH[i]-R.macdH[i-1])>0}},
+  ruptura:{name:'Ruptura de máximos o mínimos de 20 velas',f(R,B,i,d){const H=R.dcU[i-1],L=R.dcL[i-1];if(H==null)return false;let v=0;for(let k=i-20;k<i;k++)v+=B[k].volume;
+    return (d>0?R.close[i]>H:R.close[i]<L)&&B[i].volume>1.2*v/20}},
+  rebote:{name:'Rebote en soporte o resistencia',f(R,B,i,d){const a=R.atr[i];if(!a||i<30)return false;
+    const ref=d>0?Math.min(...B.slice(i-30,i-3).map(b=>b.low)):Math.max(...B.slice(i-30,i-3).map(b=>b.high));const ext=d>0?Math.min(B[i].low,B[i-1].low):Math.max(B[i].high,B[i-1].high);
+    return Math.abs(ext-ref)<.5*a&&d*(R.close[i]-B[i].open)>0&&d*(R.close[i]-(d>0?B[i-1].high:B[i-1].low))>0}},
+  cruce:{name:'Cruce de EMA 9 y 21',f(R,B,i,d){return d>0?cross(R.ema9,R.ema21,i):cross(R.ema21,R.ema9,i)}},
+  supertrend:{name:'Giro del Supertrend',f(R,B,i,d){return R.stDir[i]===d&&R.stDir[i-1]===-d}},
+  rsi:{name:'RSI retoma la tendencia (40/60)',f(R,B,i,d){const r=R.rsi;if(r[i-1]==null)return false;return d>0?r[i-1]<40&&r[i]>=40:r[i-1]>60&&r[i]<=60}},
+  macd:{name:'Cruce de MACD a favor de la tendencia',f(R,B,i,d){if(R.macdS[i]==null||R.macdS[i-1]==null)return false;return (d>0?cross(R.macd,R.macdS,i):cross(R.macdS,R.macd,i))&&d*R.macd[i]<0}}};
+function labStop(R,B,i,d){const a=R.atr[i],e=B[i].close;let sw=d>0?Math.min(...B.slice(i-5,i+1).map(b=>b.low))-.2*a:Math.max(...B.slice(i-5,i+1).map(b=>b.high))+.2*a;
+  let r=Math.abs(e-sw);r=Math.min(Math.max(r,a),2.5*a);return e-d*r}
+// señal en la vela i ya cerrada (misma regla en la prueba y en vivo). keys: estrategias a usar
+function labSignal(B,ctx,keys,o,i){const h=ctx.htf[i];if(!h.dir||h.adx<o.adx)return null;const d=h.dir;
+  if(o.conf&&d*ctx.sc[i]<.1)return null;const key=keys.find(k=>LAB_STRATS[k].f(ctx.R,B,i,d));if(!key)return null;
+  const stop=labStop(ctx.R,B,i,d),px=B[i].close;if(o.maxFeeR&&2*o.fee*px>o.maxFeeR*Math.abs(px-stop))return null;
+  return{d,key,stop,adx:h.adx}}
+// prueba en un par. o: tp (R), fee (por lado), adx (mínimo 4h), conf (consenso a favor). Entrada en la apertura siguiente, stop antes que objetivo, salida a las 48 velas
+function labRun(B,ctx,keys,o){keys=[].concat(keys);const T=[];let pos=null;
+  for(let i=60;i<B.length-1;i++){
+    if(pos){const b=B[i];let ex=null;
+      if(pos.d>0?b.low<=pos.stop:b.high>=pos.stop)ex=pos.stop;else if(pos.d>0?b.high>=pos.tp:b.low<=pos.tp)ex=pos.tp;else if(i-pos.i>=48)ex=b.close;
+      if(ex!=null){const risk=Math.abs(pos.e-pos.stop),r=(pos.d*(ex-pos.e)-o.fee*(pos.e+ex))/risk;T.push({t:B[pos.i].time,d:pos.d,r,k:pos.k});pos=null}
+      continue}
+    const g=labSignal(B,ctx,keys,o,i);if(!g)continue;
+    const e=B[i+1].open,risk=Math.abs(e-g.stop);if(!(risk>0)||g.d*(e-g.stop)<=0)continue;
+    pos={d:g.d,e,stop:g.stop,tp:e+g.d*o.tp*risk,i:i+1,k:g.key}}
+  return T}
+// modos: velas de entrada y dos temporalidades de respaldo (segundos)
+const LAB_MODES={micro:{name:'Muy rápido: entrada en 5m, respaldo 15m y 1h',tf:'5m',s:300,h:[900,3600],hn:['15m','1h']},
+  corto:{name:'Microtendencias: entrada en 15m, respaldo 1h y 4h (recomendado)',tf:'15m',s:900,h:[3600,14400],hn:['1h','4h']},
+  swing:{name:'Swing: entrada en 1h, respaldo 4h y 1D',tf:'1h',s:3600,h:[14400,86400],hn:['4h','1D']}};
+function labCtx(B,off,M){M=M||LAB_MODES.swing;const R=calc(B),H1=htfPrep(resample(B,M.h[0],off)),H2=htfPrep(resample(B,M.h[1],off));
+  return{R,sc:R.close.map((_,i)=>i>60?score(R,i):0),htf:B.map(b=>htfAt(H1,H2,b.time+M.s,M.h[0],M.h[1]))}}
+function labStats(T){const n=T.length;if(!n)return{n:0,win:0,exp:0,pf:0,dd:0,sum:0};let w=0,gw=0,gl=0,eq=0,pk=0,dd=0;
+  for(const t of T){if(t.r>0){w++;gw+=t.r}else gl-=t.r;eq+=t.r;pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq)}
+  return{n,win:w/n,exp:eq/n,pf:gl?gw/gl:gw?99:0,dd,sum:eq}}
 </script>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
@@ -330,9 +400,12 @@ function tradePlan(dir,a){if(!dir||!a.atr)return null;const px=a.close,atr=a.atr
 {
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
 const API='https://data-api.binance.vision/api/v3',WSS='wss://data-stream.binance.vision/ws/';
+// oro XAUUSD: contrato perpetuo XAUUSDT de Binance Futuros (datos públicos y gratis)
+const FUT=new Set(['XAUUSDT']),FAPI='https://fapi.binance.com/fapi/v1',FWSS='wss://fstream.binance.com/ws/';
+const KL=sym=>(FUT.has(sym)?FAPI:API)+'/klines?symbol='+sym,nameOf=s=>s==='XAUUSDT'?'XAUUSD':s;
 const OFF=-new Date().getTimezoneOffset()*60;
 const TF=['1m','5m','15m','30m','1h','4h','1d','1w'];
-const PAIRS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT','LINKUSDT','SUIUSDT'];
+const PAIRS=['XAUUSDT','BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT','LINKUSDT','SUIUSDT'];
 const store={get(k,d){try{const v=localStorage.getItem('mesa.'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('mesa.'+k,JSON.stringify(v))}catch{}}};
 
 const OVL=[
@@ -427,7 +500,7 @@ async function load(){
   $('#live').textContent='cargando…';
   try{
     let all=[],end='';
-    for(let k=0;k<2;k++){const r=await fetch(`${API}/klines?symbol=${S.sym}&interval=${S.tf}&limit=1000${end}`);if(!r.ok)throw new Error(r.status===400?'Par no encontrado en Binance: '+S.sym:'Binance respondió '+r.status);
+    for(let k=0;k<2;k++){const r=await fetch(`${KL(S.sym)}&interval=${S.tf}&limit=1000${end}`);if(!r.ok)throw new Error(r.status===400?'Par no encontrado en Binance: '+S.sym:'Binance respondió '+r.status);
       const d=await r.json();all=d.concat(all);if(d.length<1000)break;end='&endTime='+(d[0][0]-1)}
     const seen=new Map();for(const k of all)seen.set(k[0],k);S.B=[...seen.values()].sort((x,y)=>x[0]-y[0]).map(toBar);recalc(true);initPanes();stream();S.px[S.sym]=S.B[S.B.length-1].close;refreshMarkers();showAuto();runMTF();
   }catch(e){err('No se pudieron traer los datos. '+e.message);$('#live').textContent='sin conexión'}}
@@ -441,7 +514,7 @@ function head(){const b=S.B[S.B.length-1];if(!b)return;const p=S.B.find(x=>x.tim
   $('#px').textContent=fmt(b.close);$('#chg').textContent=pct(ch)+' 24h';$('#chg').className=ch>=0?'up':'dn';document.title=`${fmt(b.close)} ${S.sym} · Mesa de trading`}
 function stream(){
   if(S.ws){S.ws.onclose=null;S.ws.close()}
-  const ws=new WebSocket(`${WSS}${S.sym.toLowerCase()}@kline_${S.tf}`);S.ws=ws;
+  const ws=new WebSocket(`${FUT.has(S.sym)?FWSS:WSS}${S.sym.toLowerCase()}@kline_${S.tf}`);S.ws=ws;
   ws.onopen=()=>$('#live').textContent='● en vivo';
   ws.onclose=()=>{$('#live').textContent='reconectando…';setTimeout(()=>{if(S.ws===ws)stream()},3000)};
   ws.onmessage=e=>{const k=JSON.parse(e.data).k;const bar=toBar([k.t,k.o,k.h,k.l,k.c,k.v]);const last=S.B[S.B.length-1];
@@ -449,8 +522,9 @@ function stream(){
     S.px[S.sym]=bar.close;onPrice(S.sym,bar.close);candles.update(bar);vol.update({time:bar.time,value:bar.volume,color:(bar.close>=bar.open?cv('--up'):cv('--dn'))+'55'});head();
     if(k.x)recalc(false)}}
 async function tape(){
-  try{const r=await fetch(`${API}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(PAIRS))}`);const d=await r.json();
-    $('#tape').innerHTML=d.map(t=>{const c=+t.priceChangePercent;return`<button data-s="${esc(t.symbol)}" class="${t.symbol===S.sym?'on':''}"><b>${esc(t.symbol.replace('USDT',''))}</b>${esc(fmt(+t.lastPrice))}<span class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(2)}%</span></button>`}).join('');
+  try{const sp=PAIRS.filter(x=>!FUT.has(x)),fu=PAIRS.filter(x=>FUT.has(x));const r=await fetch(`${API}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(sp))}`);let d=await r.json();
+    const fd=await Promise.all(fu.map(x=>fetch(`${FAPI}/ticker/24hr?symbol=${x}`).then(r=>r.ok?r.json():null).catch(()=>null)));d=[...fd.filter(x=>x&&x.symbol),...d];
+    $('#tape').innerHTML=d.map(t=>{const c=+t.priceChangePercent;return`<button data-s="${esc(t.symbol)}" class="${t.symbol===S.sym?'on':''}"><b>${esc(t.symbol==='XAUUSDT'?'XAUUSD':t.symbol.replace('USDT',''))}</b>${esc(fmt(+t.lastPrice))}<span class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(2)}%</span></button>`}).join('');
     for(const b of document.querySelectorAll('#tape button'))b.onclick=()=>{S.sym=b.dataset.s;load()}}catch{}}
 
 // señales
@@ -495,6 +569,7 @@ Soportes: ${a.lv.sup.map(l=>fmt(l.p)+' ('+l.n+' toques)').join(', ')||'—'} · 
 SEÑAL DEL SISTEMA: ${d.dir>0?'LARGO':d.dir<0?'CORTO':'ESPERAR'} (puntaje ${(d.v*100).toFixed(0)}/100). ${d.why}`;
     if(S.plan)t+=` Plan sugerido: entrada ${fmt(S.plan.entry)}, stop ${fmt(S.plan.stop)}, objetivo 1 ${fmt(S.plan.tp1)}, objetivo 2 ${fmt(S.plan.tp2)}.`;
   }
+  if(LAB.rows)t+=`\nLABORATORIO (${LAB.months} meses, 6 pares, ${MODE().name}, objetivo ${LAB.tp}R): `+LAB.rows.map(r=>`${LAB_STRATS[r.k].name} ${r.s.n} ops ${(r.s.win*100).toFixed(0)}% acierto ${r.s.exp.toFixed(2)}R/op`).join('; ')+'.';
   if(S.bt)t+=`\nÚLTIMO BACKTEST (${S.tf}): ${S.bt.name} ${JSON.stringify(S.bt.p)} → retorno ${pct(S.bt.ret)} vs comprar y mantener ${pct(S.bt.bh)}, ${S.bt.trades.length} operaciones, acierto ${(S.bt.win*100).toFixed(0)}%, caída máxima ${(S.bt.mdd*100).toFixed(1)}%.`;
   t+=`
 
@@ -511,11 +586,11 @@ const MTF=[['15m',1],['1h',2],['4h',3],['1d',3]];
 async function runMTF(){
   const sym=S.sym;$('#mtft').textContent='analizando…';
   try{
-    const L=await Promise.all(MTF.map(async([tf,w])=>{const r=await fetch(`${API}/klines?symbol=${sym}&interval=${tf}&limit=500`);if(!r.ok)throw new Error(r.status);
+    const L=await Promise.all(MTF.map(async([tf,w])=>{const r=await fetch(`${KL(sym)}&interval=${tf}&limit=500`);if(!r.ok)throw new Error(r.status);
       const B=(await r.json()).map(toBar);return{tf,w,B,a:analyze(B)}}));
     if(sym!==S.sym)return;
     const d=mtfDecision(L),prev=S.mtf&&S.mtf.sym===sym?S.mtf.d.dir:null;
-    S.mtf={sym,L,d};S.plan=tradePlan(d.dir,L[1].a);showMTF();preCheck();autoCheck();
+    S.mtf={sym,L,d};S.plan=tradePlan(d.dir,L[1].a);showMTF();preCheck();
     if(prev!==null&&d.dir!==prev&&d.dir!==0)fire(`${sym}: nueva señal ${d.dir>0?'LARGO':'CORTO'} (${d.conf}%)`,'sig',sym);
     $('#mtft').textContent='actualizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
   }catch(e){$('#mtft').textContent='error al analizar: '+e.message}}
@@ -551,7 +626,9 @@ $('#parse').onclick=()=>readSignal($('#paste').value);
 
 // ---------- precios de otros pares ----------
 async function prices(){const syms=[...new Set([...S.alerts.map(a=>a.sym),...S.paper.pos.map(p=>p.sym),...Object.keys(AUTO.act)])].filter(x=>x!==S.sym);if(!syms.length)return;
-  try{const r=await fetch(`${API}/ticker/price?symbols=${encodeURIComponent(JSON.stringify(syms))}`);for(const t of await r.json()){S.px[t.symbol]=+t.price;onPrice(t.symbol,+t.price)}}catch{}}
+  const sp=syms.filter(x=>!FUT.has(x));
+  try{if(sp.length){const r=await fetch(`${API}/ticker/price?symbols=${encodeURIComponent(JSON.stringify(sp))}`);for(const t of await r.json()){S.px[t.symbol]=+t.price;onPrice(t.symbol,+t.price)}}}catch{}
+  for(const x of syms.filter(x=>FUT.has(x)))try{const t=await (await fetch(`${FAPI}/ticker/price?symbol=${x}`)).json();S.px[x]=+t.price;onPrice(x,+t.price)}catch{}}
 setInterval(prices,30000);
 function onPrice(sym,px){checkAlerts(sym,px);paperTick(sym,px);autoTick(sym,px)}
 
@@ -626,7 +703,7 @@ const marketText=()=>report().split('\n\nPREGUNTA:')[0];
 async function runTool(name,x){
   if(name==='obtener_analisis')return marketText();
   if(name==='obtener_velas'){const tf=x.temporalidad,n=Math.min(300,Math.max(10,x.cantidad||100));
-    const r=await fetch(`${API}/klines?symbol=${S.sym}&interval=${tf}&limit=${n+1}`);if(!r.ok)throw new Error('Binance '+r.status);
+    const r=await fetch(`${KL(S.sym)}&interval=${tf}&limit=${n+1}`);if(!r.ok)throw new Error('Binance '+r.status);
     return `${S.sym} ${tf}, hora local (fecha abre/máx/mín/cierre/volumen):\n`+(await r.json()).map(toBar).map(c=>`${when(c.time)} ${c.open}/${c.high}/${c.low}/${c.close}/${Math.round(c.volume)}`).join('\n')}
   if(name==='dibujar_plan'){const dir=x.direccion==='CORTO'?-1:1,p={dir,entry:+x.entrada,stop:+x.stop,tp1:+x.objetivo1,tp2:+x.objetivo2||+x.objetivo1,conf:Math.round(+x.confianza||0),note:x.resumen||''};
     if(dir*(p.entry-p.stop)<=0||dir*(p.tp1-p.entry)<=0)throw new Error('El stop o el objetivo están del lado equivocado de la entrada.');
@@ -698,8 +775,9 @@ function preCheck(){const {sym,L,d}=S.mtf,c=scenario(L,d);S.pre=c;
   const k=sym+c.dir;if(TG.pre&&TG.token&&TG.chat&&Date.now()-(TG.last[k]||0)>4*3600e3){TG.last[k]=Date.now();store.set('tg',TG);toast('Pre-aviso: posible entrada en formación');tgSend(preText(sym,c))}}
 
 // ---------- entradas automáticas ----------
+var LAB;function MODE(){return LAB_MODES[LAB&&LAB.mode]||LAB_MODES.corto}
 const AUTO=store.get('autoT',{on:true,act:{},log:[]});
-$('#auto').checked=AUTO.on;$('#auto').onchange=()=>{AUTO.on=$('#auto').checked;saveAuto();if(AUTO.on)autoCheck()};
+$('#auto').checked=AUTO.on;$('#auto').onchange=()=>{AUTO.on=$('#auto').checked;saveAuto()};
 function saveAuto(){store.set('autoT',AUTO);showAuto();refreshMarkers()}
 function barAt(ms){const t=ms/1000+OFF;let lo=0,hi=S.B.length-1;if(!S.B.length||t<S.B[0].time)return null;while(lo<hi){const m=(lo+hi+1)>>1;if(S.B[m].time<=t)lo=m;else hi=m-1}return S.B[lo].time}
 function refreshMarkers(){const mk=[...(S.btMk||[])];
@@ -708,20 +786,20 @@ function refreshMarkers(){const mk=[...(S.btMk||[])];
     if(b)mk.push({time:b,position:'aboveBar',color:x.R>0?cv('--up'):cv('--dn'),shape:'circle',text:(x.R>0?'+':'')+x.R.toFixed(1)+'R'})}
   const a=AUTO.act[S.sym];if(a){const t=barAt(a.t0);if(t)mk.push({time:t,position:a.dir>0?'belowBar':'aboveBar',color:'#f0b90b',shape:a.dir>0?'arrowUp':'arrowDown',text:'Activa'})}
   try{candles.setMarkers(mk.sort((x,y)=>x.time-y.time))}catch{}}
-function autoCheck(){if(!AUTO.on||!S.mtf||!S.plan||AUTO.act[S.mtf.sym])return;const p=S.plan,sym=S.mtf.sym;if(S.mtf.d.conf<35||(S.pre&&S.pre.ext))return;const last=AUTO.log.find(x=>x.sym===sym);if(last&&Date.now()-last.t1<3600e3)return;
-  AUTO.act[sym]={sym,dir:p.dir,entry:p.entry,stop:p.stop,tp1:p.tp1,tp2:p.tp2,conf:S.mtf.d.conf,t0:Date.now()};saveAuto();
-  if(sym===S.sym)drawPlan(p);fire(`${sym}: entrada automática ${p.dir>0?'LARGO':'CORTO'} en ${fmt(p.entry)} · stop ${fmt(p.stop)} · objetivo ${fmt(p.tp1)}`)}
+function openAuto(g){const {sym}=g;if(!AUTO.on||AUTO.act[sym])return false;
+  AUTO.act[sym]={sym,dir:g.d,entry:g.entry,stop:g.stop,tp1:g.tp,tp2:g.tp,strat:g.key,maxMs:g.maxMs,t0:Date.now()};saveAuto();
+  if(sym===S.sym)drawPlan({dir:g.d,entry:g.entry,stop:g.stop,tp1:g.tp,tp2:g.tp});return true}
 function autoTick(sym,px){const a=AUTO.act[sym];if(!a)return;let exit=null,why='';
-  if(a.dir*(px-a.stop)<=0){exit=a.stop;why='stop'}else if(a.dir*(px-a.tp1)>=0){exit=a.tp1;why='objetivo'}else if(Date.now()-a.t0>48*3600e3){exit=px;why='tiempo'}
+  if(a.dir*(px-a.stop)<=0){exit=a.stop;why='stop'}else if(a.dir*(px-a.tp1)>=0){exit=a.tp1;why='objetivo'}else if(Date.now()-a.t0>(a.maxMs||48*3600e3)){exit=px;why='tiempo'}
   if(exit==null)return;const R=a.dir*(exit-a.entry)/Math.abs(a.entry-a.stop);
   AUTO.log.unshift({...a,exit,why,R,t1:Date.now()});AUTO.log=AUTO.log.slice(0,200);delete AUTO.act[sym];saveAuto();
   fire(`${sym}: entrada automática cerrada por ${why} (${R>0?'+':''}${R.toFixed(1)}R)`)}
 function showAuto(){const a=AUTO.act[S.sym],L=AUTO.log,w=L.filter(x=>x.R>0).length,tot=L.reduce((s,x)=>s+x.R,0),px=S.px[S.sym];
   let h='';
-  if(a){const r=px?a.dir*(px-a.entry)/Math.abs(a.entry-a.stop):0;h+=`<div class="card"><span class="note">Entrada automática activa · ${esc(when(a.t0/1000+OFF))}</span><div class="big ${cls(a.dir)}">${a.dir>0?'Largo':'Corto'} en ${fmt(a.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(a.stop)}</b><span>Objetivo</span><b class="up">${fmt(a.tp1)}</b><span>Va</span><b class="${r>=0?'up':'dn'}">${(r>=0?'+':'')+r.toFixed(2)}R</b></div></div>`}
-  else if(AUTO.on)h+=`<p class="note">Sin entrada activa en ${esc(S.sym)}. Se abre una cuando la señal de 4 temporalidades dé Largo o Corto con 35% o más.</p>`;
+  if(a){const r=px?a.dir*(px-a.entry)/Math.abs(a.entry-a.stop):0;h+=`<div class="card"><span class="note">Entrada automática activa · ${esc(when(a.t0/1000+OFF))}${a.strat&&LAB_STRATS[a.strat]?' · '+esc(LAB_STRATS[a.strat].name):''}</span><div class="big ${cls(a.dir)}">${a.dir>0?'Largo':'Corto'} en ${fmt(a.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(a.stop)}</b><span>Objetivo</span><b class="up">${fmt(a.tp1)}</b><span>Va</span><b class="${r>=0?'up':'dn'}">${(r>=0?'+':'')+r.toFixed(2)}R</b></div></div>`}
+  else if(AUTO.on)h+=`<p class="note">Sin entrada activa en ${esc(S.sym)}. Se abre una cuando una estrategia ganadora del laboratorio da entrada a favor de ${esc(MODE().hn[0])} y ${esc(MODE().hn[1])}.</p>`;
   if(L.length)h+=`<div class="stats"><div><span>Entradas cerradas</span><b>${L.length}</b></div><div><span>Acierto</span><b>${Math.round(w/L.length*100)}%</b></div><div><span>Resultado total</span><b class="${tot>=0?'up':'dn'}">${(tot>=0?'+':'')+tot.toFixed(1)}R</b></div><div><span>Por entrada</span><b>${(tot/L.length).toFixed(2)}R</b></div></div>
-    <details><summary>Historial de entradas automáticas</summary><table><tbody>${L.slice(0,30).map(x=>`<tr><td>${esc(x.sym)} ${x.dir>0?'Largo':'Corto'}<br><span class="note">${esc(when(x.t0/1000+OFF))} · ${esc(x.why)}</span></td><td class="r">${fmt(x.entry)} → ${fmt(x.exit)}</td><td class="r ${x.R>0?'up':'dn'}">${(x.R>0?'+':'')+x.R.toFixed(1)}R</td></tr>`).join('')}</tbody></table><button id="autoclr">Borrar historial</button></details>
+    <details><summary>Historial de entradas automáticas</summary><table><tbody>${L.slice(0,30).map(x=>`<tr><td>${esc(x.sym)} ${x.dir>0?'Largo':'Corto'}${x.strat&&LAB_STRATS[x.strat]?' · '+esc(LAB_STRATS[x.strat].name):''}<br><span class="note">${esc(when(x.t0/1000+OFF))} · ${esc(x.why)}</span></td><td class="r">${fmt(x.entry)} → ${fmt(x.exit)}</td><td class="r ${x.R>0?'up':'dn'}">${(x.R>0?'+':'')+x.R.toFixed(1)}R</td></tr>`).join('')}</tbody></table><button id="autoclr">Borrar historial</button></details>
     <p class="note">R = veces lo arriesgado. +1,5R es una ganancia de 1,5 veces el riesgo; −1R es tocar el stop.</p>`;
   $('#autobox').innerHTML=h;const c=$('#autoclr');if(c)c.onclick=()=>{AUTO.log=[];saveAuto()}}
 setInterval(showAuto,15000);showAuto();
@@ -739,7 +817,70 @@ $('#share').onclick=async()=>{
 $('#pastebtn').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{}
   if(!t||!/direccion/.test(t)){$('#paste').closest('details').open=true;$('#paste').focus();toast('No encontré la respuesta copiada: péguela en el cuadro');return}
   $('#paste').value=t;readSignal(t);$('#aisig').scrollIntoView({behavior:'smooth',block:'nearest'})};
+// ---------- laboratorio y vigilancia en vivo ----------
+const LAB_PAIRS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','XAUUSDT'];const pairName=s=>s==='XAUUSDT'?'Oro (XAUUSD)':s.replace('USDT','');
+var LAB=Object.assign({t:0,rows:null,comb:null,act:{supertrend:true,macd:true},tp:1.5,months:6},store.get('lab',{}));
+if(LAB.v!==9){LAB.v=9;LAB.mode='corto';LAB.months=3;LAB.rows=null;LAB.comb=null;LAB.t=0;LAB.act={supertrend:true,macd:true}}if(!LAB.fee)LAB.fee=0.1;if(LAB.gold!==2){LAB.gold=2;LAB.rows=null;LAB.comb=null;LAB.t=0}
+
+const labOpt=()=>({tp:+LAB.tp,fee:LAB.fee/100,adx:20,conf:true,maxFeeR:.1}),actKeys=()=>Object.keys(LAB_STRATS).filter(k=>LAB.act[k]);
+$('#labmode').innerHTML=Object.entries(LAB_MODES).map(([k,m])=>`<option value="${k}">${esc(m.name)}</option>`).join('');
+$('#labmode').value=LAB.mode;$('#labm').value=String(LAB.months);$('#labtp').value=String(LAB.tp);$('#labfee').value=String(LAB.fee);
+$('#labmode').onchange=()=>{$('#labm').value=$('#labmode').value==='micro'?'1':$('#labmode').value==='corto'?'3':'6'};
+const closedBars=(B,sec)=>{while(B.length&&B[B.length-1].time-OFF+sec>Date.now()/1000)B.pop();return B};
+async function hist1h(sym,bars,prog){let all=[],end='';const M=MODE();
+  while(all.length<bars){const r=await fetch(`${KL(sym)}&interval=${M.tf}&limit=1000${end}`);if(!r.ok)throw new Error('Binance respondió '+r.status);
+    const d=await r.json();all=d.concat(all);prog(all.length);if(d.length<1000)break;end='&endTime='+(d[0][0]-1)}
+  const m=new Map();for(const k of all)m.set(k[0],k);return closedBars([...m.values()].sort((a,b)=>a[0]-b[0]).map(toBar),M.s)}
+let labBusy=false;
+async function runLab(){if(labBusy)return;labBusy=true;$('#labgo').disabled=true;
+  LAB.skip=[];LAB.mode=$('#labmode').value;LAB.months=+$('#labm').value;LAB.tp=+$('#labtp').value;LAB.fee=+$('#labfee').value;const M=MODE();
+  const keys=Object.keys(LAB_STRATS),o=labOpt(),bars=Math.round(LAB.months*30.4*86400/M.s),all={},P=[];for(const k of keys)all[k]=[];
+  try{
+    for(const [j,sym] of LAB_PAIRS.entries()){
+      let B;try{B=await hist1h(sym,bars,n=>$('#labst').textContent=`Descargando ${pairName(sym)} (${j+1} de ${LAB_PAIRS.length}): ${n} velas…`)}catch(e){LAB.skip=(LAB.skip||[]).concat(pairName(sym));continue}
+      if(B.length<300)continue;
+      $('#labst').textContent=`Probando estrategias en ${sym} (${j+1} de ${LAB_PAIRS.length})…`;await new Promise(r=>setTimeout(r,30));
+      const ctx=labCtx(B,OFF,M),mid=B[Math.floor(B.length/2)].time;P.push({sym,B,ctx,mid});
+      for(const k of keys)for(const t of labRun(B,ctx,k,o))all[k].push({...t,h:t.t<mid?0:1})}
+    LAB.rows=keys.map(k=>{const T=all[k],s=labStats(T),a=labStats(T.filter(t=>!t.h)),b=labStats(T.filter(t=>t.h));return{k,s,a,b,ok:s.n>=12&&s.exp>0&&a.exp>0&&b.exp>0}});
+    LAB.act={};for(const r of LAB.rows)if(r.ok)LAB.act[r.k]=true;
+    labComb(P);LAB.t=Date.now();LAB.from=P[0].B[0].time;store.set('lab',LAB);
+    $('#labst').textContent='Listo: '+new Date().toLocaleString('es',{dateStyle:'short',timeStyle:'short'})+(LAB.skip.length?' · no se pudo descargar: '+LAB.skip.join(', '):'');scan(true);
+  }catch(e){$('#labst').textContent='No se pudo completar la prueba: '+e.message}
+  labBusy=false;$('#labgo').disabled=false;showLab();showScan()}
+function labComb(P){const k=actKeys();if(!k.length){LAB.comb=null;return}const T=[];LAB.byPair=[];for(const p of P){const t=labRun(p.B,p.ctx,k,labOpt());T.push(...t);LAB.byPair.push({sym:p.sym,s:labStats(t)})}LAB.comb=labStats(T)}
+const rTxt=x=>(x>=0?'+':'')+x.toFixed(2)+'R';
+function showLab(){if(!LAB.rows){$('#labres').innerHTML='<p class="note">Aún no se ha probado. Toque el botón (tarda menos de un minuto).</p>';return}
+  const c=LAB.comb;
+  $('#labres').innerHTML=`<table><thead><tr><th>Estrategia</th><th class="r">Ops</th><th class="r">Acierto</th><th class="r">Por op.</th><th class="r">1ª / 2ª mitad</th><th class="r">Activa</th></tr></thead><tbody>${LAB.rows.map(r=>`<tr><td>${esc(LAB_STRATS[r.k].name)}</td><td class="r">${r.s.n}</td><td class="r">${(r.s.win*100).toFixed(0)}%</td><td class="r ${r.s.exp>0?'up':'dn'}">${rTxt(r.s.exp)}</td><td class="r"><span class="${r.a.exp>0?'up':'dn'}">${rTxt(r.a.exp)}</span> / <span class="${r.b.exp>0?'up':'dn'}">${rTxt(r.b.exp)}</span></td><td class="r"><input type="checkbox" data-k="${r.k}" ${LAB.act[r.k]?'checked':''} aria-label="Activa"></td></tr>`).join('')}</tbody></table>
+  ${c?`<div class="stats"><div><span>Ganadoras juntas: operaciones</span><b>${c.n}</b></div><div><span>Acierto</span><b>${(c.win*100).toFixed(0)}%</b></div><div><span>Por operación</span><b class="${c.exp>0?'up':'dn'}">${rTxt(c.exp)}</b></div><div><span>Total</span><b class="${c.sum>0?'up':'dn'}">${rTxt(c.sum)}</b></div><div><span>Peor racha</span><b class="dn">-${c.dd.toFixed(1)}R</b></div><div><span>Factor de beneficio</span><b>${c.pf.toFixed(2)}</b></div></div>${LAB.byPair&&LAB.byPair.length?`<table><thead><tr><th>Par</th><th class="r">Ops</th><th class="r">Acierto</th><th class="r">Por op.</th></tr></thead><tbody>${LAB.byPair.map(x=>`<tr><td>${esc(pairName(x.sym))}</td><td class="r">${x.s.n}</td><td class="r">${(x.s.win*100).toFixed(0)}%</td><td class="r ${x.s.exp>0?'up':'dn'}">${rTxt(x.s.exp)}</td></tr>`).join('')}</tbody></table>`:''}`:'<p class="note"><b>Ninguna estrategia ganó en las dos mitades.</b> El sistema no abrirá entradas hasta que alguna gane: no operar también protege su dinero.</p>'}
+  <p class="note"><b>Cómo leerlo.</b> "Por op." es lo que gana o pierde en promedio cada operación, en veces lo arriesgado (R). Si arriesga 10 dólares por operación, +0,20R es ganar 2 dólares en promedio por operación. Perder operaciones es normal, incluso con una estrategia ganadora: con objetivo de ${String(LAB.tp).replace('.',',')} veces el riesgo basta acertar más o menos ${Math.round(100/(1+ +LAB.tp)+5)}% para ganar. Lo que importa es el promedio después de muchas operaciones, nunca una sola.</p>
+  ${LAB.mode==='micro'?`<p class="note"><b>Sobre las velas de 5 minutos.</b> Lo probé con 8 meses de velas reales de BTC, ETH y SOL (junio 2025 a enero 2026): ninguna estrategia ganó en 5m, ni siquiera sin comisión. En 5m el movimiento es casi todo ruido. Por eso el modo recomendado es entrada en 15m con respaldo de 1h y 4h.</p>`:''}
+  <p class="note">Una estrategia queda activa solo si ganó en la primera y en la segunda mitad del periodo y tiene al menos 12 operaciones, para no confiar en un golpe de suerte. Puede marcar o desmarcar a mano. Resultados pasados no garantizan los futuros; arriesgue poco por operación (1% de la cuenta).</p>`;
+  for(const x of document.querySelectorAll('#labres input[data-k]'))x.onchange=()=>{if(x.checked)LAB.act[x.dataset.k]=true;else delete LAB.act[x.dataset.k];LAB.comb=null;LAB.byPair=null;store.set('lab',LAB);showLab();showScan();if(x.checked)scan()}}
+$('#labgo').onclick=runLab;
+const SCAN={slot:-1,busy:false,seen:store.get('scanSeen',{}),log:store.get('scanLog',[])};
+async function scan(force){if(SCAN.busy)return;const keys=actKeys();const M=MODE();SCAN.slot=Math.floor(Date.now()/(M.s*1000));if(!keys.length){showScan();return}SCAN.busy=true;
+  for(const sym of LAB_PAIRS){try{
+    const r=await fetch(`${KL(sym)}&interval=${M.tf}&limit=1000`);if(!r.ok)continue;
+    const B=closedBars((await r.json()).map(toBar),M.s);if(B.length<300)continue;const ctx=labCtx(B,OFF,M),i=B.length-1,g=labSignal(B,ctx,keys,labOpt(),i);
+    if(!g)continue;const id=sym+'|'+B[i].time;if(SCAN.seen[id])continue;SCAN.seen[id]=Date.now();
+    const px=S.px[sym]||B[i].close;if(g.d*(px-g.stop)<=0)continue;const risk=Math.abs(px-g.stop),tp=px+g.d*LAB.tp*risk;
+    const e={sym,d:g.d,key:g.key,entry:px,stop:g.stop,tp,adx:g.adx,t:Date.now(),tf:M.tf,maxMs:48*M.s*1000};SCAN.log.unshift(e);SCAN.log=SCAN.log.slice(0,30);
+    const opened=openAuto(e);
+    fire(`${nameOf(sym)}: ENTRADA ${g.d>0?'LARGO':'CORTO'} · ${LAB_STRATS[g.key].name}\nEntrada ${fmt(px)} · Stop ${fmt(g.stop)} · Objetivo ${fmt(tp)} (${String(LAB.tp).replace('.',',')} veces el riesgo)\nVelas de ${M.tf}. Respaldo: ${M.hn[0]} y ${M.hn[1]} ${g.d>0?'alcistas':'bajistas'}, ADX ${M.hn[0]} ${Math.round(g.adx)}, indicadores a favor.${opened?' Entrada automática abierta.':''}`);
+  }catch{}}
+  const old=Date.now()-5*86400e3;for(const k in SCAN.seen)if(SCAN.seen[k]<old)delete SCAN.seen[k];store.set('scanSeen',SCAN.seen);store.set('scanLog',SCAN.log);
+  SCAN.busy=false;SCAN.at=Date.now();showScan()}
+function showScan(){const k=actKeys();
+  let h=k.length?`<div class="card"><span class="note">${esc(MODE().name)} · vigilando BTC, ETH, SOL, BNB, XRP, DOGE y Oro al cierre de cada vela de ${MODE().tf}${SCAN.at?' · revisado '+new Date(SCAN.at).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}):''}</span><div><b>Estrategias activas:</b> ${k.map(x=>esc(LAB_STRATS[x].name)).join(', ')}</div><p class="note">Solo da entrada si ${MODE().hn[0]} y ${MODE().hn[1]} van en la misma dirección, con fuerza, y los indicadores acompañan. Le avisa aquí y por Telegram.${LAB.rows?'':' Aún no se ha corrido el laboratorio: son las estrategias que mejor salieron en las pruebas previas.'}</p>`
+    :`<div class="card"><span class="note">Vigilancia de entradas</span><div><b>Sin estrategias activas.</b></div><p class="note">El laboratorio no encontró estrategias que ganen en las dos mitades. No se darán entradas. Vea la pestaña Estrategias.</p>`;
+  if(SCAN.log.length)h+=`<table><tbody>${SCAN.log.slice(0,5).map(e=>`<tr><td>${esc(nameOf(e.sym))} <span class="${cls(e.d)}">${e.d>0?'Largo':'Corto'}</span><br><span class="note">${esc(LAB_STRATS[e.key]?LAB_STRATS[e.key].name:e.key)} · ${esc(when(e.t/1000+OFF))}</span></td><td class="r">${fmt(e.entry)}<br><span class="note">stop ${fmt(e.stop)} · obj ${fmt(e.tp)}</span></td></tr>`).join('')}</tbody></table>`;
+  $('#scanbox').innerHTML=h+'</div>'}
+setInterval(()=>{const ms=MODE().s*1000;if(Math.floor(Date.now()/ms)!==SCAN.slot&&Date.now()%ms>10e3)scan()},15000);
+showLab();showScan();
 tape();setInterval(tape,60000);load();prices();
+setTimeout(()=>{if(!LAB.rows||Date.now()-LAB.t>7*86400e3)runLab();else scan()},4000);
 }
 </script>
 </body>
