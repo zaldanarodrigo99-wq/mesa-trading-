@@ -174,6 +174,7 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
       <div class="params"><label>Token del bot<input id="tgtok" type="password" placeholder="123456:ABC…" autocomplete="off"></label><label>ID del chat<input id="tgchat" placeholder="se llena solo"></label></div>
       <div class="row"><button id="tgcon" class="on">Conectar</button><button id="tgtest">Enviar prueba</button></div>
       <div class="row"><label class="note"><input type="checkbox" id="tgpre"> Pre-avisos: escenario esperado antes de una posible entrada</label></div>
+      <div class="row"><label class="note"><input type="checkbox" id="pullon"> Avisar retrocesos en las microtendencias de 15m (todos los pares vigilados)</label></div>
       <p class="note">A Telegram le llegan los pre-avisos, las entradas automáticas, sus cierres y todas las alertas, mientras la página esté abierta.</p>
     </div>
     <div class="tab" id="t-bt">
@@ -919,10 +920,10 @@ function showLab(){if(!LAB.rows){$('#labres').innerHTML='<p class="note">Aún no
   for(const x of document.querySelectorAll('#labres input[data-k]'))x.onchange=()=>{if(x.checked)LAB.act[x.dataset.k]=true;else delete LAB.act[x.dataset.k];LAB.comb=null;LAB.byPair=null;store.set('lab',LAB);showLab();showScan();if(x.checked)scan()}}
 $('#labgo').onclick=runLab;
 const SCAN={slot:-1,busy:false,seen:store.get('scanSeen',{}),log:store.get('scanLog',[])};
-async function scan(force){if(SCAN.busy)return;const keys=actKeys();const M=MODE();SCAN.slot=Math.floor(Date.now()/(M.s*1000));if(!keys.length){showScan();return}SCAN.busy=true;
+async function scan(force){if(SCAN.busy)return;const keys=actKeys();const M=MODE();SCAN.slot=Math.floor(Date.now()/(M.s*1000));SCAN.busy=true;
   for(const sym of LAB_PAIRS){try{
     const r=await fetch(`${KL(sym)}&interval=${M.tf}&limit=1000`);if(!r.ok)continue;
-    const B=closedBars((await r.json()).map(toBar),M.s);if(B.length<300)continue;const ctx=labCtx(B,OFF,M),i=B.length-1,g=labSignal(B,ctx,keys,{...labOpt(),live:true},i);
+    const B=closedBars((await r.json()).map(toBar),M.s);if(B.length<300)continue;const ctx=labCtx(B,OFF,M),i=B.length-1;try{pullCheck(sym,B,ctx)}catch{}const g=labSignal(B,ctx,keys,{...labOpt(),live:true},i);
     if(!g)continue;const id=sym+'|'+B[i].time;if(SCAN.seen[id])continue;SCAN.seen[id]=Date.now();
     const px=S.px[sym]||B[i].close;if(g.d*(px-g.stop)<=0)continue;const risk=Math.abs(px-g.stop),tp=px+g.d*LAB.tp*risk;
     const e={sym,d:g.d,key:g.key,entry:px,stop:g.stop,tp,adx:g.adx,t:Date.now(),tf:M.tf,maxMs:48*M.s*1000,ok:g.ok,ck:g.ck.map(c=>({n:c.n,ok:c.ok,t:c.t}))};SCAN.log.unshift(e);SCAN.log=SCAN.log.slice(0,30);
@@ -932,6 +933,21 @@ async function scan(force){if(SCAN.busy)return;const keys=actKeys();const M=MODE
   }catch{}}
   const old=Date.now()-5*86400e3;for(const k in SCAN.seen)if(SCAN.seen[k]<old)delete SCAN.seen[k];store.set('scanSeen',SCAN.seen);store.set('scanLog',SCAN.log);
   SCAN.busy=false;SCAN.at=Date.now();showScan()}
+// ---------- aviso de retroceso en microtendencia de 15m ----------
+const PULL=Object.assign({on:true,last:{},log:[]},store.get('pull',{}));
+$('#pullon').checked=PULL.on;$('#pullon').onchange=()=>{PULL.on=$('#pullon').checked;store.set('pull',PULL)};
+function pullCheck(sym,B,ctx){if(!PULL.on)return;const R=ctx.R,i=B.length-1,a=R.atr[i],e21=R.ema21[i],e50=R.ema50[i],adx=R.adx[i],px=B[i].close;if(!a||e50==null)return;
+  const d=e21>e50&&px>e50?1:e21<e50&&px<e50?-1:0;if(!d||adx<25)return;
+  const H=htfPrep(resample(B,3600,OFF));let h=H.B.length-1;while(h>=0&&H.B[h].time+3600>B[i].time+900)h--;if(h<0||H.e50[h]==null)return;
+  const d1=H.c[h]>H.e50[h]&&H.e21[h]>H.e50[h]?1:H.c[h]<H.e50[h]&&H.e21[h]<H.e50[h]?-1:0;if(d1!==d)return;
+  const k=sym+d,st=PULL.last[k]||{armed:true};
+  if(d*(px-e21)>1.2*a){st.armed=true;PULL.last[k]=st;return}  // el precio se alejó: el próximo retroceso vuelve a avisar
+  const touch=d>0?B[i].low<=e21+.3*a:B[i].high>=e21-.3*a;if(!touch||!st.armed)return;
+  const w=B.slice(i-30,i+1),ext=d>0?Math.max(...w.map(b=>b.high)):Math.min(...w.map(b=>b.low)),base=d>0?Math.min(...B.slice(i-60,i-10).map(b=>b.low)):Math.max(...B.slice(i-60,i-10).map(b=>b.high));
+  const depth=Math.abs(ext-base)>0?Math.round(Math.abs(ext-px)/Math.abs(ext-base)*100):0,size=depth<38?'pequeño':depth<62?'mediano':'profundo';
+  st.armed=false;st.t=Date.now();PULL.last[k]=st;const up=d>0;
+  const e={sym,d,px,e21,e50,depth,size,adx,t:Date.now()};PULL.log.unshift(e);PULL.log=PULL.log.slice(0,20);store.set('pull',PULL);
+  fire(`${nameOf(sym)}: RETROCESO ${size} en microtendencia ${up?'ALCISTA':'BAJISTA'} de 15m\nEl precio (${fmt(px)}) volvió a la zona de la EMA 21 (${fmt(e21)}). Retrocedió ${depth}% del último impulso. 15m y 1h siguen ${up?'al alza':'a la baja'} (ADX ${Math.round(adx)}).\nTodavía NO es entrada: espere una vela de 15m que cierre ${up?'verde y arriba':'roja y abajo'} de la anterior.\nSi una vela de 15m cierra ${up?'debajo':'encima'} de la EMA 50 (${fmt(e50)}), el retroceso pasa a ser cambio de tendencia: no entrar.`)}
 function showScan(){const k=actKeys();
   let h=k.length?`<div class="card"><span class="note">${esc(MODE().name)} · vigilando BTC, ETH, SOL, BNB, XRP, DOGE y Oro al cierre de cada vela de ${MODE().tf}${SCAN.at?' · revisado '+new Date(SCAN.at).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}):''}</span><div><b>Estrategias activas:</b> ${k.map(x=>esc(LAB_STRATS[x].name)).join(', ')}</div><p class="note">Solo da entrada si ${MODE().hn[0]} y ${MODE().hn[1]} van en la misma dirección, con fuerza, y los indicadores acompañan. Le avisa aquí y por Telegram.${LAB.rows?'':' Aún no se ha corrido el laboratorio: son las estrategias que mejor salieron en las pruebas previas.'}</p>`
     :`<div class="card"><span class="note">Vigilancia de entradas</span><div><b>Sin estrategias activas.</b></div><p class="note">El laboratorio no encontró estrategias que ganen en las dos mitades. No se darán entradas. Vea la pestaña Estrategias.</p>`;
@@ -940,6 +956,7 @@ function showScan(){const k=actKeys();
       <div class="note">Entrada ${fmt(e.entry)} · stop ${fmt(e.stop)} · objetivo ${fmt(e.tp)}</div>
       ${(e.ck||[]).map(c=>`<div style="margin:4px 0"><b class="${c.ok?'up':'dn'}">${c.ok?'✔':'✖'} ${esc(c.n)}</b><br><span class="note">${esc(c.t)}</span></div>`).join('')}</details>`}
   if(SCAN.log.length)h+=`<p class="note">Cada señal se revisa con 5 puntos, como lo haría un trader: dónde está el precio (contexto), si la vela cerró confirmando (gatillo), dónde se cae la idea (stop), si lo que puede ganar justifica lo que arriesga después de comisión, y que nada importante la contradiga. Si falta uno, dice "Incompleta, no entrar" y no abre nada. Que esté completa no garantiza que gane: solo que cumple las reglas.</p>`;
+  if(PULL.on&&PULL.log.length)h+=`<h3 style="margin:10px 0 4px">Retrocesos recientes en 15m</h3><table><tbody>${PULL.log.slice(0,4).map(e=>`<tr><td>${esc(nameOf(e.sym))} <span class="${cls(e.d)}">${e.d>0?'tendencia alcista':'tendencia bajista'}</span><br><span class="note">retroceso ${esc(e.size)} (${e.depth}%) · ${esc(when(e.t/1000+OFF))}</span></td><td class="r">${fmt(e.px)}<br><span class="note">EMA 21 ${fmt(e.e21)}</span></td></tr>`).join('')}</tbody></table>`;
   $('#scanbox').innerHTML=h+'</div>'}
 setInterval(()=>{const ms=MODE().s*1000;if(Math.floor(Date.now()/ms)!==SCAN.slot&&Date.now()%ms>10e3)scan()},15000);
 showLab();showScan();
