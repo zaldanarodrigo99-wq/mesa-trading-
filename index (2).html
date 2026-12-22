@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mesa de trading</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0f17;--panel:#111725;--line:#1e2738;--grid:#161d2b;--ink:#e6ebf5;--mut:#8592a8;--up:#16c784;--dn:#ea3943;--acc:#f0b90b;--blue:#3b82f6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--line);border:0;border-radius:8px;padding:8px 12px;cursor:pointer;min-height:36px}
+button:hover{background:#2a3550}button.on{background:var(--acc);color:#111}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+select,input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:16px}
+header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:20px;letter-spacing:-.01em}
+#px{font:700 24px "Red Hat Display",sans-serif}#chg{font-weight:600}
+.tfs{display:flex;gap:4px;flex-wrap:wrap}.tfs button{padding:6px 10px;min-height:32px}
+#tape{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;border-bottom:1px solid var(--line)}
+#tape button{flex:none;display:flex;gap:8px;font-size:13px;background:transparent;border:1px solid var(--line)}
+#tape button.on{border-color:var(--acc);color:var(--ink);background:transparent}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr)}}
+#charts{border-right:1px solid var(--line)}
+#chart{height:58vh;min-height:340px;position:relative}
+#legend{position:absolute;left:10px;top:6px;z-index:3;font-size:12px;pointer-events:none;display:flex;flex-wrap:wrap;gap:4px 12px;max-width:80%}
+.pane{border-top:1px solid var(--line);position:relative}
+.pane .ph{position:absolute;left:10px;top:4px;z-index:3;font-size:12px;display:flex;gap:8px;align-items:center}
+.pane .ph button{min-height:24px;padding:0 8px;font-size:12px}
+.pane .pc{height:150px}
+aside{background:var(--panel)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border-radius:0;background:transparent;border-bottom:2px solid transparent;padding:12px 4px}
+.tabs button.on{border-bottom-color:var(--acc);color:var(--acc);background:transparent}
+.tab{padding:14px 16px;display:none}.tab.on{display:block}
+.tab h3{font-size:14px;margin:16px 0 8px;color:var(--mut);font-weight:600}
+.chk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.chk label{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:14px}
+.chk label:hover{background:var(--line)}.chk input{accent-color:var(--acc);width:16px;height:16px}
+.sw{width:10px;height:10px;border-radius:2px;flex:none}
+#gauge{text-align:center;padding:8px 0 4px}
+#gauge b{display:block;font:700 26px "Red Hat Display",sans-serif}
+.bar{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--dn),#5b6475 50%,var(--up));position:relative;margin:10px 0}
+.bar i{position:absolute;top:-4px;width:4px;height:18px;background:var(--ink);border-radius:2px;transform:translateX(-50%)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mut);font-weight:500}
+td.r,th.r{text-align:right}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.params label{font-size:13px;color:var(--mut);display:grid;gap:4px}.params input{width:100%}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{background:var(--bg);border-radius:8px;padding:8px 10px}.stats span{font-size:12px;color:var(--mut);display:block}.stats b{font:700 18px "Red Hat Display",sans-serif}
+textarea{width:100%;min-height:80px;resize:vertical}
+#ans{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:12px;margin-top:10px;font-size:14px;display:none}
+.note{font-size:12px;color:var(--mut)}
+details summary{cursor:pointer;color:var(--mut);font-size:13px;margin-top:12px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--acc);color:#111;padding:10px 16px;border-radius:8px;font-weight:600;display:none;z-index:9}
+#err{display:none;padding:10px 16px;background:#3a1418;color:#ffb4b9;font-size:14px}
+.tabs{overflow-x:auto}.tabs button{flex:1 0 auto;padding:12px 10px}
+.card{background:var(--bg);border-radius:10px;padding:12px;margin:12px 0}
+.card .big{font:700 20px "Red Hat Display",sans-serif}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:8px 0;font-size:14px}.kv span{color:var(--mut)}
+td button{min-height:30px;padding:2px 10px;font-size:13px}
+@media(max-width:600px){header{padding:8px 12px;gap:6px 10px}header h1{display:none}#px{font-size:20px}.tfs{flex-wrap:nowrap;overflow-x:auto;width:100%}#chart{height:46vh;min-height:300px}.pane .pc{height:120px}#tape{padding:6px 12px}}
+#anbar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}#ango{min-height:44px;font-weight:600}#anmini{flex:1;min-width:150px}
+@media(max-width:600px){#ango{width:100%}}
+#chat{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;padding:2px}
+.msg{padding:10px 12px;border-radius:10px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.cl{background:var(--bg)}.msg.me{background:#24314d;align-self:flex-end;max-width:88%}.msg.nt{color:var(--mut);font-size:12px;padding:2px 4px}
+.msg .card{margin:0;white-space:normal}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mesa de trading</h1>
+  <div class="row" style="margin:0">
+    <input id="sym" value="BTCUSDT" size="10" aria-label="Par" title="Par de Binance, por ejemplo BTCUSDT">
+    <button id="go">Cargar</button>
+  </div>
+  <div><span id="px">—</span> <span id="chg"></span></div>
+  <div class="tfs" id="tfs"></div>
+  <span class="note" id="live">conectando…</span>
+</header>
+<div id="tape"></div>
+<div id="err"></div>
+<main>
+  <section id="charts">
+    <div id="chart"><div id="legend"></div></div>
+    <div id="anbar"><button id="ango" class="on">Analizar este gráfico</button><span class="note" id="anmini"></span><button id="anx" style="display:none">Borrar dibujos</button></div>
+    <div id="panes"></div>
+  </section>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button data-t="sig" class="on">Señal</button>
+      <button data-t="an">Análisis</button>
+      <button data-t="ind">Indicadores</button>
+      <button data-t="ai">Claude</button>
+      <button data-t="pp">Papel</button>
+      <button data-t="al">Alertas</button>
+      <button data-t="bt">Estrategias</button>
+    </div>
+    <div class="tab on" id="t-sig">
+      <div class="card" id="fundbox"><span class="note">Cuenta de fondeo: control de riesgo</span>
+        <div class="params" style="margin-top:6px">
+          <label>Tamaño de la cuenta ($)<input id="fsize" type="number" step="any"></label>
+          <label>Pérdida máxima permitida (%)<input id="fdd" type="number" step="any"></label>
+          <label>Resultado actual ($, pérdida en negativo)<input id="fpl" type="number" step="any"></label>
+          <label>Riesgo por operación ($)<input id="frisk" type="number" step="any"></label>
+        </div><div id="fundst"></div></div>
+      <div id="trendbox"></div>
+      <div class="row"><button id="hypgo" class="on" style="flex:1">Dibujar plan de entrada a futuro</button><button id="hypclr">Borrar dibujo</button></div>
+      <div id="hypo"></div>
+      <div id="gauge"><span class="note">Visión general de 4 temporalidades (15m, 1h, 4h, 1D). Es contexto, no una orden de entrar.</span><b id="gl">Analizando…</b><div class="bar"><i id="gi" style="left:50%"></i></div><span class="note" id="gc"></span></div>
+      <table><thead><tr><th>Temp.</th><th>Tendencia</th><th class="r">Consenso</th><th class="r">RSI</th><th class="r">ADX</th></tr></thead><tbody id="mtf"></tbody></table>
+      <div class="row"><label class="note"><input type="checkbox" id="auto"> Entradas automáticas: el sistema abre, sigue y cierra entradas solo (con las estrategias ganadoras del laboratorio)</label></div>
+      <div id="scanbox"></div>
+      <div id="prebox"></div>
+      <div id="autobox"></div>
+      <div id="plan"></div>
+      <h3>Soportes y resistencias (1h)</h3><div id="lvls" class="note"></div>
+      <div class="row"><button id="mtfgo">Actualizar</button><span class="note" id="mtft"></span></div>
+      <details><summary>Indicadores de la temporalidad del gráfico</summary>
+        <p class="note" id="gc2"></p>
+        <table><thead><tr><th>Indicador</th><th class="r">Valor</th><th class="r">Señal</th></tr></thead><tbody id="sigs"></tbody></table>
+      </details>
+      <p class="note">Señal calculada con reglas fijas: tendencia (EMA 50/200) y consenso de 23 indicadores en cada temporalidad, con más peso a 4h y 1D. Si las mayores van en contra, dice Esperar. El plan usa ATR y niveles reales. Ninguna señal garantiza ganancias: use siempre el stop.</p>
+    </div>
+    <div class="tab" id="t-an">
+      <div id="anbox"></div>
+      <h3>Otra pregunta</h3>
+      <textarea id="anq" rows="2" style="min-height:56px" placeholder="Ej.: ¿esa zona es buena para vender?"></textarea>
+      <div class="row"><button id="anask" style="flex:1">Preguntar a Claude</button><button id="anpaste" style="flex:1">Pegar su respuesta</button></div>
+      <p class="note">Es gratis con su app de Claude: se comparte el gráfico dibujado con los datos. Copie la respuesta, vuelva y péguela para dibujarla aquí.</p>
+    </div>
+    <div class="tab" id="t-ind">
+      <h3>Sobre el precio</h3><div class="chk" id="ovl"></div>
+      <h3>Osciladores (panel abajo)</h3><div class="chk" id="osl"></div>
+    </div>
+    <div class="tab" id="t-ai">
+      <p style="margin-top:0">Análisis gratis con su app de Claude, en dos pasos:</p>
+      <textarea id="q">Estudie todas las temporalidades de arriba hacia abajo (1D, 4h, 1h, 15m). Dígame si hay una operación con ventaja real ahora mismo: dirección, entrada, stop, dos objetivos y su nivel de confianza. Si no hay ventaja clara, dígame que espere y qué nivel o condición esperaría.</textarea>
+      <div class="row"><button id="share" class="on" style="flex:1">1. Enviar gráfico y datos a Claude</button></div>
+      <p class="note">Se abre el menú de compartir: elija la app de Claude. Van la imagen del gráfico y el análisis de las 4 temporalidades. El texto también queda copiado, por si la app solo recibe la imagen: en ese caso mantenga presionado el cuadro de mensaje y toque Pegar.</p>
+      <div class="row"><button id="pastebtn" class="on" style="flex:1">2. Pegar respuesta de Claude y dibujar</button></div>
+      <p class="note">En Claude, copie la respuesta completa (botón de copiar debajo del mensaje), vuelva aquí y toque el paso 2. La página lee la operación y la dibuja en el gráfico.</p>
+      <div id="aisig"></div>
+      <details><summary>Si el paso 2 no pega solo</summary>
+        <textarea id="paste" placeholder="Pegue aquí la respuesta de Claude"></textarea>
+        <div class="row"><button id="parse">Leer señal y dibujar</button><button id="copy">Solo copiar el texto</button><a href="https://claude.ai/new" target="_blank" rel="noopener" class="note">Abrir claude.ai</a></div>
+      </details>
+      <details><summary>Chat dentro de la página (requiere clave de API de pago)</summary>
+        <div id="chat"><div class="msg cl">Con una clave de API puede conversar con Claude aquí mismo y él dibuja las entradas solo.</div></div>
+        <div class="row"><button id="quick">Analizar y buscar entrada</button><label class="note"><input type="checkbox" id="img" checked> Enviar imagen</label></div>
+        <div class="row"><textarea id="msgin" rows="2" placeholder="Pregúntele a Claude…" style="flex:1;min-height:48px"></textarea><button id="send">Enviar</button></div>
+        <div class="row"><button id="clear">Nueva conversación</button><span class="note" id="cost"></span></div>
+        <details id="cfg"><summary>Clave de API</summary>
+          <div class="row"><input id="key" type="password" placeholder="Clave sk-ant-…" style="flex:1" autocomplete="off"></div>
+          <div class="row"><select id="model" style="flex:1" aria-label="Modelo"><option value="claude-opus-5-5">Claude Opus 5.5</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5</option></select></div>
+          <p class="note">Se crea en console.anthropic.com y se paga por uso, aparte de la suscripción de Claude.</p>
+        </details>
+      </details>
+      <div id="ans"></div>
+    </div>
+    <div class="tab" id="t-pp">
+      <div class="stats" id="pst"></div>
+      <div class="params">
+        <label>Lado<select id="pside"><option value="1">Compra (largo)</option><option value="-1">Venta (corto)</option></select></label>
+        <label>Monto (USDT)<input id="pamt" type="number" step="any" value="1000"></label>
+        <label>Stop<input id="psl" type="number" step="any" placeholder="opcional"></label>
+        <label>Objetivo<input id="ptp" type="number" step="any" placeholder="opcional"></label>
+      </div>
+      <div class="row"><button id="puse">Usar plan de la señal</button><button id="popen" class="on">Abrir operación</button></div>
+      <h3>Abiertas</h3><table><tbody id="ppos"></tbody></table>
+      <h3>Historial</h3><table><tbody id="phist"></tbody></table>
+      <div class="row"><button id="preset">Reiniciar cuenta (10.000 USDT)</button></div>
+      <p class="note">Dinero ficticio, precio real de Binance, comisión 0,1% por lado. Los stops y objetivos se revisan mientras la página esté abierta.</p>
+    </div>
+    <div class="tab" id="t-al">
+      <div class="params">
+        <label>Tipo<select id="atype"><option value="up">Precio sube a</option><option value="dn">Precio baja a</option><option value="sig">Nueva señal Largo o Corto</option></select></label>
+        <label>Precio<input id="aval" type="number" step="any"></label>
+      </div>
+      <div class="row"><button id="aadd" class="on">Crear alerta</button><button id="anot">Activar notificaciones</button></div>
+      <table><tbody id="alist"></tbody></table>
+      <p class="note">Las alertas suenan y avisan mientras la página esté abierta (puede dejarla en segundo plano). Se crean para el par que está viendo.</p>
+      <h3>Telegram</h3>
+      <div id="tgst" class="note"></div>
+      <div class="params"><label>Token del bot<input id="tgtok" type="password" placeholder="123456:ABC…" autocomplete="off"></label><label>ID del chat<input id="tgchat" placeholder="se llena solo"></label></div>
+      <div class="row"><button id="tgcon" class="on">Conectar</button><button id="tgtest">Enviar prueba</button></div>
+      <div class="row"><label class="note"><input type="checkbox" id="tgpre"> Pre-avisos: escenario esperado antes de una posible entrada</label></div>
+      <div class="row"><label class="note"><input type="checkbox" id="pullon"> Avisar retrocesos en las microtendencias de 15m (todos los pares vigilados)</label></div>
+      <p class="note">A Telegram le llegan los pre-avisos, las entradas automáticas, sus cierres y todas las alertas, mientras la página esté abierta.</p>
+    </div>
+    <div class="tab" id="t-bt">
+      <h3 style="margin-top:0">Laboratorio: ¿qué estrategias ganan de verdad?</h3>
+      <p class="note">Prueba todas las estrategias con meses de velas en BTC y Oro (XAUUSD, contrato de oro de Binance Futuros). Activas por defecto: Estocástico con ADX ≥ 28 (BTC y Oro), MFI con ADX ≥ 28 (solo BTC) y Parabolic SAR (solo Oro), elegidas entre más de 1.200 combinaciones de indicadores con 5 años de BTC y 2 de oro probados fuera de muestra; las demás quedan como referencia. Solo cuentan entradas respaldadas por el gráfico: las dos temporalidades de respaldo en la misma dirección, tendencia con fuerza (ADX de 20 o más) y la mayoría de los indicadores a favor. Descarta las entradas con stop demasiado corto (donde la comisión se comería más del 10% de lo arriesgado): en las pruebas eran las que más perdían, sobre todo en zonas laterales. Incluye la comisión.</p>
+      <div class="params">
+        <label style="grid-column:1/-1;display:none">Modo<select id="labmode"></select></label>
+        <label>Meses de historia<select id="labm"><option value="1">1</option><option value="3">3</option><option value="6">6</option><option value="12">12</option></select></label>
+        <label>Comisión por lado<select id="labfee"><option value="0.1">0,1% (spot)</option><option value="0.075">0,075% (spot pagando con BNB)</option><option value="0.05">0,05% (futuros)</option><option value="0.02">0,02% (futuros con orden límite)</option></select></label>
+        <label>Objetivo (veces el riesgo)<select id="labtp"><option value="1.5">1,5</option><option value="2">2</option><option value="3">3</option></select></label>
+      </div>
+      <div class="row"><button id="labgo" class="on" style="flex:1">Probar todas las estrategias</button></div>
+      <p class="note" id="labst"></p>
+      <div id="labres"></div>
+      <details><summary>Probar una estrategia simple en el gráfico actual</summary>
+      <div class="row"><select id="strat" style="flex:1" aria-label="Estrategia"></select></div>
+      <div class="params" id="prm"></div>
+      <div class="row"><label class="note">Comisión por lado (%) <input id="fee" type="number" step="0.01" value="0.1" style="width:80px"></label><button id="run" class="on">Probar</button></div>
+      <div class="stats" id="stats"></div>
+      <p class="note">Solo compras (spot). La señal se evalúa al cierre de la vela y se entra en la apertura de la siguiente, sin mirar al futuro. Resultados pasados no garantizan resultados futuros.</p>
+      <table><thead><tr><th>Entrada</th><th>Salida</th><th class="r">Resultado</th></tr></thead><tbody id="trades"></tbody></table>
+      </details>
+    </div>
+  </aside>
+</main>
+<div id="toast"></div>
+
+<script id="core">
+/* ---------- matemática de indicadores (sin dependencias) ---------- */
+const sma=(a,n)=>{const o=Array(a.length).fill(null);let s=0,c=0;for(let i=0;i<a.length;i++){const v=a[i];if(v==null){s=0;c=0;continue}s+=v;c++;if(c>n){s-=a[i-n];c=n}if(c===n)o[i]=s/n}return o};
+const smooth=(a,n,al)=>{const o=Array(a.length).fill(null);let p=null,s=0,c=0;for(let i=0;i<a.length;i++){const v=a[i];if(v==null){p=null;s=0;c=0;continue}if(p==null){s+=v;c++;if(c===n){p=s/n;o[i]=p}}else{p=al*v+(1-al)*p;o[i]=p}}return o};
+const ema=(a,n)=>smooth(a,n,2/(n+1)),rma=(a,n)=>smooth(a,n,1/n);
+const wma=(a,n)=>a.map((_,i)=>{if(i<n-1)return null;let s=0,w=0;for(let j=0;j<n;j++){const v=a[i-j];if(v==null)return null;s+=v*(n-j);w+=n-j}return s/w});
+const zip=(a,b,f)=>a.map((v,i)=>v==null||b[i]==null?null:f(v,b[i]));
+const hma=(a,n)=>{const h=wma(a,Math.floor(n/2)),f=wma(a,n);return wma(zip(h,f,(x,y)=>2*x-y),Math.round(Math.sqrt(n)))};
+const win=(a,n,f)=>a.map((_,i)=>{if(i<n-1)return null;const w=a.slice(i-n+1,i+1);return w.some(v=>v==null)?null:f(w)});
+const hh=(a,n)=>win(a,n,w=>Math.max(...w)),ll=(a,n)=>win(a,n,w=>Math.min(...w)),sum=(a,n)=>win(a,n,w=>w.reduce((x,y)=>x+y,0));
+const sd=(a,n)=>win(a,n,w=>{const m=w.reduce((x,y)=>x+y,0)/n;return Math.sqrt(w.reduce((x,y)=>x+(y-m)**2,0)/n)});
+const lag=(a,k)=>a.map((_,i)=>i>=k?a[i-k]:null);
+const cross=(a,b,i)=>i>0&&a[i]!=null&&b[i]!=null&&a[i-1]!=null&&b[i-1]!=null&&a[i]>b[i]&&a[i-1]<=b[i-1];
+
+function trueRange(h,l,c){return c.map((_,i)=>i?Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])):h[i]-l[i])}
+function rsiOf(c,n){const g=c.map((x,i)=>i?Math.max(x-c[i-1],0):null),d=c.map((x,i)=>i?Math.max(c[i-1]-x,0):null);return zip(rma(g,n),rma(d,n),(a,b)=>b===0?100:100-100/(1+a/b))}
+function superTrend(h,l,c,n,m){const at=rma(trueRange(h,l,c),n),line=[],dir=[];let fu=null,fl=null,d=0;
+  for(let i=0;i<c.length;i++){if(at[i]==null){line.push(null);dir.push(0);continue}
+    const mid=(h[i]+l[i])/2,bu=mid+m*at[i],bl=mid-m*at[i];
+    const pu=fu,pl=fl;
+    fu=(pu==null||bu<pu||c[i-1]>pu)?bu:pu;fl=(pl==null||bl>pl||c[i-1]<pl)?bl:pl;
+    d=d===0?1:(pu!=null&&c[i]>pu?1:pl!=null&&c[i]<pl?-1:d);
+    dir.push(d);line.push(d===1?fl:fu)}
+  return{line,dir}}
+
+function calc(B){
+  const h=B.map(b=>b.high),l=B.map(b=>b.low),c=B.map(b=>b.close),v=B.map(b=>b.volume),n=B.length;
+  const tp=B.map(b=>(b.high+b.low+b.close)/3),hl2=B.map(b=>(b.high+b.low)/2),tr=trueRange(h,l,c);
+  const R={close:c};
+  for(const p of [20,50,200])R['sma'+p]=sma(c,p);
+  for(const p of [9,21,50,100,200])R['ema'+p]=ema(c,p);
+  R.wma20=wma(c,20);R.hma21=hma(c,21);
+  const s20=sd(c,20);R.bbM=R.sma20;R.bbU=zip(R.sma20,s20,(a,b)=>a+2*b);R.bbL=zip(R.sma20,s20,(a,b)=>a-2*b);
+  const ke=ema(c,20),a10=rma(tr,10);R.kcM=ke;R.kcU=zip(ke,a10,(a,b)=>a+2*b);R.kcL=zip(ke,a10,(a,b)=>a-2*b);
+  R.dcU=hh(h,20);R.dcL=ll(l,20);R.dcM=zip(R.dcU,R.dcL,(a,b)=>(a+b)/2);
+  const mid=p=>zip(hh(h,p),ll(l,p),(a,b)=>(a+b)/2);
+  R.tenkan=mid(9);R.kijun=mid(26);R.spanA=lag(zip(R.tenkan,R.kijun,(a,b)=>(a+b)/2),26);R.spanB=lag(mid(52),26);
+  {let pv=0,vv=0,day=null;R.vwap=B.map((b,i)=>{const d=Math.floor(b.time/86400);if(d!==day){day=d;pv=0;vv=0}pv+=tp[i]*v[i];vv+=v[i];return vv?pv/vv:null})}
+  {const s=superTrend(h,l,c,10,3);R.stDir=s.dir;R.stUp=s.line.map((x,i)=>s.dir[i]===1?x:null);R.stDn=s.line.map((x,i)=>s.dir[i]===-1?x:null)}
+  {R.psar=[null];R.psarUp=[true];let up=true,af=.02,ep=h[0],sar=l[0];
+    for(let i=1;i<n;i++){sar=sar+af*(ep-sar);
+      if(up){sar=Math.min(sar,l[i-1],l[Math.max(i-2,0)]);if(l[i]<sar){up=false;sar=ep;ep=l[i];af=.02}else if(h[i]>ep){ep=h[i];af=Math.min(af+.02,.2)}}
+      else{sar=Math.max(sar,h[i-1],h[Math.max(i-2,0)]);if(h[i]>sar){up=true;sar=ep;ep=h[i];af=.02}else if(l[i]<ep){ep=l[i];af=Math.min(af+.02,.2)}}
+      R.psar.push(sar);R.psarUp.push(up)}}
+  R.rsi=rsiOf(c,14);
+  R.macd=zip(ema(c,12),ema(c,26),(a,b)=>a-b);R.macdS=ema(R.macd,9);R.macdH=zip(R.macd,R.macdS,(a,b)=>a-b);
+  const H14=hh(h,14),L14=ll(l,14);
+  R.stK=sma(c.map((x,i)=>H14[i]==null?null:H14[i]-L14[i]?100*(x-L14[i])/(H14[i]-L14[i]):50),3);R.stD=sma(R.stK,3);
+  {const rh=hh(R.rsi,14),rl=ll(R.rsi,14);R.srK=sma(R.rsi.map((x,i)=>rh[i]==null?null:rh[i]-rl[i]?100*(x-rl[i])/(rh[i]-rl[i]):50),3);R.srD=sma(R.srK,3)}
+  {const m=sma(tp,20),md=tp.map((_,i)=>{if(m[i]==null)return null;let s=0;for(let j=0;j<20;j++)s+=Math.abs(tp[i-j]-m[i]);return s/20});R.cci=tp.map((x,i)=>m[i]==null||!md[i]?null:(x-m[i])/(.015*md[i]))}
+  R.wr=c.map((x,i)=>H14[i]==null?null:H14[i]-L14[i]?-100*(H14[i]-x)/(H14[i]-L14[i]):-50);
+  {const pdm=h.map((x,i)=>{if(!i)return null;const u=x-h[i-1],d=l[i-1]-l[i];return u>d&&u>0?u:0}),mdm=l.map((x,i)=>{if(!i)return null;const u=h[i]-h[i-1],d=l[i-1]-x;return d>u&&d>0?d:0});
+    const at=rma(tr.map((x,i)=>i?x:null),14);R.pdi=zip(rma(pdm,14),at,(a,b)=>b?100*a/b:0);R.mdi=zip(rma(mdm,14),at,(a,b)=>b?100*a/b:0);
+    R.adx=rma(zip(R.pdi,R.mdi,(a,b)=>a+b?100*Math.abs(a-b)/(a+b):0),14)}
+  R.atr=rma(tr,14);
+  {let o=0;R.obv=c.map((x,i)=>{if(i)o+=x>c[i-1]?v[i]:x<c[i-1]?-v[i]:0;return o})}
+  {const pos=tp.map((x,i)=>i&&x>tp[i-1]?x*v[i]:0),neg=tp.map((x,i)=>i&&x<tp[i-1]?x*v[i]:0);R.mfi=zip(sum(pos,14),sum(neg,14),(a,b)=>b===0?100:100-100/(1+a/b))}
+  R.roc=c.map((x,i)=>i>=12?100*(x-c[i-12])/c[i-12]:null);
+  R.mom=c.map((x,i)=>i>=10?x-c[i-10]:null);
+  R.cmf=zip(sum(B.map(b=>b.high-b.low?((b.close-b.low)-(b.high-b.close))/(b.high-b.low)*b.volume:0),20),sum(v,20),(a,b)=>b?a/b:0);
+  R.ao=zip(sma(hl2,5),sma(hl2,34),(a,b)=>a-b);
+  {const e3=ema(ema(ema(c,15),15),15);R.trix=e3.map((x,i)=>x==null||e3[i-1]==null?null:100*(x-e3[i-1])/e3[i-1])}
+  R.zero=c.map(()=>0);
+  return R}
+
+/* ---------- señales de cada indicador en la vela i: 1 compra, -1 venta, 0 neutral ---------- */
+const SIGNALS=[
+  ['Precio vs SMA 20',R=>R.sma20,(R,i)=>Math.sign(R.close[i]-R.sma20[i])],
+  ['Precio vs SMA 50',R=>R.sma50,(R,i)=>Math.sign(R.close[i]-R.sma50[i])],
+  ['Precio vs SMA 200',R=>R.sma200,(R,i)=>Math.sign(R.close[i]-R.sma200[i])],
+  ['Precio vs EMA 21',R=>R.ema21,(R,i)=>Math.sign(R.close[i]-R.ema21[i])],
+  ['EMA 50 vs EMA 200',R=>R.ema50,(R,i)=>Math.sign(R.ema50[i]-R.ema200[i])],
+  ['Precio vs HMA 21',R=>R.hma21,(R,i)=>Math.sign(R.close[i]-R.hma21[i])],
+  ['Precio vs VWAP',R=>R.vwap,(R,i)=>Math.sign(R.close[i]-R.vwap[i])],
+  ['Ichimoku (nube)',R=>R.kijun,(R,i)=>{const a=R.spanA[i],b=R.spanB[i];if(a==null||b==null)return null;return R.close[i]>Math.max(a,b)?1:R.close[i]<Math.min(a,b)?-1:0}],
+  ['Supertrend',R=>R.stDir.map((d,i)=>d===1?R.stUp[i]:d===-1?R.stDn[i]:null),(R,i)=>R.stDir[i]||null],
+  ['Parabolic SAR',R=>R.psar,(R,i)=>R.psarUp[i]?1:-1],
+  ['RSI 14',R=>R.rsi,(R,i)=>R.rsi[i]<30?1:R.rsi[i]>70?-1:0],
+  ['MACD',R=>R.macd,(R,i)=>R.macdS[i]==null?null:Math.sign(R.macd[i]-R.macdS[i])],
+  ['Estocástico',R=>R.stK,(R,i)=>R.stD[i]==null?null:R.stK[i]<20&&R.stK[i]>R.stD[i]?1:R.stK[i]>80&&R.stK[i]<R.stD[i]?-1:0],
+  ['Stoch RSI',R=>R.srK,(R,i)=>R.srD[i]==null?null:R.srK[i]<20&&R.srK[i]>R.srD[i]?1:R.srK[i]>80&&R.srK[i]<R.srD[i]?-1:0],
+  ['CCI 20',R=>R.cci,(R,i)=>R.cci[i]<-100?1:R.cci[i]>100?-1:0],
+  ['Williams %R',R=>R.wr,(R,i)=>R.wr[i]<-80?1:R.wr[i]>-20?-1:0],
+  ['ADX / DMI',R=>R.adx,(R,i)=>R.adx[i]<20?0:Math.sign(R.pdi[i]-R.mdi[i])],
+  ['MFI 14',R=>R.mfi,(R,i)=>R.mfi[i]<20?1:R.mfi[i]>80?-1:0],
+  ['Chaikin MF',R=>R.cmf,(R,i)=>R.cmf[i]>.05?1:R.cmf[i]<-.05?-1:0],
+  ['Awesome Osc.',R=>R.ao,(R,i)=>Math.sign(R.ao[i])],
+  ['Momentum 10',R=>R.mom,(R,i)=>Math.sign(R.mom[i])],
+  ['TRIX 15',R=>R.trix,(R,i)=>Math.sign(R.trix[i])],
+  ['Bollinger',R=>R.bbM,(R,i)=>R.close[i]<R.bbL[i]?1:R.close[i]>R.bbU[i]?-1:0]];
+function signalsAt(R,i){return SIGNALS.map(([name,val,f])=>{const v=val(R)[i];return{name,v,s:v==null?null:f(R,i)}})}
+function score(R,i){let t=0,k=0;for(const x of signalsAt(R,i))if(x.s!=null){t+=x.s;k++}return k?t/k:0}
+
+/* ---------- estrategias y backtest ---------- */
+const STRATS={
+  ema:{name:'Cruce de EMAs',p:{rapida:9,lenta:21},make(B,R,p){const c=R.close,f=ema(c,p.rapida),s=ema(c,p.lenta);return{entry:i=>cross(f,s,i),exit:i=>cross(s,f,i)}}},
+  rsi:{name:'RSI: rebote en sobreventa',p:{periodo:14,compra:30,venta:70},make(B,R,p){const r=rsiOf(R.close,p.periodo);return{entry:i=>r[i-1]!=null&&r[i-1]<p.compra&&r[i]>=p.compra,exit:i=>r[i]>=p.venta}}},
+  macd:{name:'Cruce de MACD',p:{rapida:12,lenta:26,senal:9},make(B,R,p){const m=zip(ema(R.close,p.rapida),ema(R.close,p.lenta),(a,b)=>a-b),s=ema(m,p.senal);return{entry:i=>cross(m,s,i),exit:i=>cross(s,m,i)}}},
+  bb:{name:'Bollinger: regreso a la media',p:{periodo:20,desv:2},make(B,R,p){const c=R.close,m=sma(c,p.periodo),d=sd(c,p.periodo);return{entry:i=>m[i]!=null&&c[i]<m[i]-p.desv*d[i],exit:i=>m[i]!=null&&c[i]>=m[i]}}},
+  st:{name:'Seguir el Supertrend',p:{atr:10,mult:3},make(B,R,p){const d=superTrend(B.map(b=>b.high),B.map(b=>b.low),R.close,p.atr,p.mult).dir;return{entry:i=>d[i]===1&&d[i-1]===-1,exit:i=>d[i]===-1&&d[i-1]===1}}},
+  dc:{name:'Ruptura de Donchian',p:{entrada:20,salida:10},make(B,R,p){const H=lag(hh(B.map(b=>b.high),p.entrada),1),L=lag(ll(B.map(b=>b.low),p.salida),1);return{entry:i=>H[i]!=null&&R.close[i]>H[i],exit:i=>L[i]!=null&&R.close[i]<L[i]}}},
+  cons:{name:'Consenso de 23 indicadores',p:{umbral:30},make(B,R,p){const sc=R.close.map((_,i)=>score(R,i)*100);return{entry:i=>sc[i]>=p.umbral&&sc[i-1]<p.umbral,exit:i=>sc[i]<=-p.umbral}}}};
+
+function backtest(B,sig,fee){
+  let pos=null,eq=1,peak=1,mdd=0;const trades=[],curve=[];
+  for(let i=1;i<B.length-1;i++){
+    if(!pos&&sig.entry(i))pos={t0:B[i+1].time,px:B[i+1].open};
+    else if(pos&&sig.exit(i)){const r=B[i+1].open/pos.px*(1-fee)**2-1;eq*=1+r;trades.push({t0:pos.t0,t1:B[i+1].time,r});pos=null}
+    const m=pos?eq*B[i+1].close/pos.px*(1-fee)**2:eq;peak=Math.max(peak,m);mdd=Math.max(mdd,1-m/peak);curve.push({time:B[i+1].time,value:m})}
+  const last=curve.length?curve[curve.length-1].value:1,w=trades.filter(t=>t.r>0),gw=w.reduce((a,t)=>a+t.r,0),gl=-trades.filter(t=>t.r<=0).reduce((a,t)=>a+t.r,0);
+  return{trades,curve,open:pos,ret:last-1,bh:B.length>1?B[B.length-1].close/B[1].open-1:0,mdd,win:trades.length?w.length/trades.length:0,pf:gl?gw/gl:gw?Infinity:0}}
+
+function scenario(L,d){const t4=L[2].a.trend,t1=L[3].a.trend,dir=t4&&t4===t1?t4:0;if(!dir||dir*d.v<.1||d.dir===-dir)return null;
+  const a=L[1].a,px=a.close,atr=a.atr,e21=a.R.ema21[a.i];if(!atr||e21==null)return null;
+  const ext=dir*(px-e21)>1.5*atr||(dir>0?a.rsi>70:a.rsi<30);if(d.dir&&!ext)return null;
+  const lv=dir>0?a.lv.sup:a.lv.res,s0=lv.find(l=>dir*(px-l.p)>.2*atr),zone=s0?(dir>0?Math.max(s0.p,e21<px?e21:s0.p):Math.min(s0.p,e21>px?e21:s0.p)):e21;
+  const br=(dir>0?a.lv.res:a.lv.sup)[0],stop=zone-dir*1.2*atr,far=(dir>0?a.lv.res:a.lv.sup).find(l=>dir*(l.p-zone)>2.5*atr),tp0=far?far.p:zone+dir*3*atr,tp=dir>0?Math.max(tp0,px):Math.min(tp0,px);
+  return{dir,px,zone,brk:br?br.p:null,e21,stop,tp,v:d.v,ext}}
+/* ---------- análisis multi-temporalidad ---------- */
+function levels(B,R,k=4){const n=B.length,atr=R.atr[n-2]||0,piv=[];
+  for(let i=Math.max(k,n-300);i<n-k-1;i++){let hi=true,lo=true;
+    for(let j=1;j<=k;j++){if(B[i].high<=B[i-j].high||B[i].high<B[i+j].high)hi=false;if(B[i].low>=B[i-j].low||B[i].low>B[i+j].low)lo=false}
+    if(hi)piv.push(B[i].high);if(lo)piv.push(B[i].low)}
+  piv.sort((a,b)=>a-b);const cl=[];
+  for(const p of piv){const c=cl[cl.length-1];if(c&&p-c.hi<=atr*.6){c.hi=p;c.sum+=p;c.n++}else cl.push({hi:p,sum:p,n:1})}
+  const px=B[n-1].close,lv=cl.map(c=>({p:c.sum/c.n,n:c.n}));
+  return{sup:lv.filter(l=>l.p<px).sort((a,b)=>b.p-a.p).slice(0,3),res:lv.filter(l=>l.p>px).sort((a,b)=>a.p-b.p).slice(0,3)}}
+function analyze(B){const R=calc(B),i=B.length-2,c=R.close[i],e50=R.ema50[i],e200=R.ema200[i];
+  const trend=e200==null?(e50==null?0:Math.sign(c-e50)):(c>e200&&e50>e200?1:c<e200&&e50<e200?-1:0);
+  return{R,i,score:score(R,i),trend,adx:R.adx[i],rsi:R.rsi[i],atr:R.atr[i],macd:R.macdH[i],st:R.stDir[i],close:B[B.length-1].close,lv:levels(B,R)}}
+function mtfDecision(L){let s=0,w=0;for(const x of L){s+=x.w*(.5*x.a.score+.5*x.a.trend);w+=x.w}
+  const v=w?s/w:0;let dir=v>=.3?1:v<=-.3?-1:0,why=dir?'':'No hay suficiente acuerdo entre temporalidades.';
+  if(dir&&L.some(x=>x.w>=3&&x.a.trend===-dir)){dir=0;why='Las temporalidades mayores van en contra.'}
+  return{v,dir,conf:Math.round(Math.min(1,Math.abs(v))*100),why}}
+function tradePlan(dir,a){if(!dir||!a.atr)return null;const px=a.close,atr=a.atr;let stop;
+  if(dir>0){const s=a.lv.sup.find(l=>l.p<px-.3*atr);stop=s?Math.max(s.p-.3*atr,px-3*atr):px-1.5*atr;stop=Math.min(stop,px-atr)}
+  else{const r=a.lv.res.find(l=>l.p>px+.3*atr);stop=r?Math.min(r.p+.3*atr,px+3*atr):px+1.5*atr;stop=Math.max(stop,px+atr)}
+  const risk=Math.abs(px-stop),tp1=px+dir*1.5*risk,far=(dir>0?a.lv.res:a.lv.sup).find(l=>dir*(l.p-tp1)>0),tp2=far?far.p:px+dir*3*risk;
+  return{dir,entry:px,stop,tp1,tp2,rr:Math.abs(tp2-px)/risk}}
+/* ---------- laboratorio: estrategias + filtro de temporalidades mayores ---------- */
+function resample(B,s,off){const o=[];let c=null;
+  for(const b of B){const k=Math.floor((b.time-off)/s)*s+off;
+    if(!c||c.time!==k){c={time:k,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume};o.push(c)}
+    else{c.high=Math.max(c.high,b.high);c.low=Math.min(c.low,b.low);c.close=b.close;c.volume+=b.volume}}
+  return o}
+function htfPrep(B){const c=B.map(b=>b.close),h=B.map(b=>b.high),l=B.map(b=>b.low),tr=trueRange(h,l,c);
+  const pdm=h.map((x,i)=>{if(!i)return null;const u=x-h[i-1],d=l[i-1]-l[i];return u>d&&u>0?u:0}),mdm=l.map((x,i)=>{if(!i)return null;const u=h[i]-h[i-1],d=l[i-1]-x;return d>u&&d>0?d:0});
+  const at=rma(tr.map((x,i)=>i?x:null),14),pdi=zip(rma(pdm,14),at,(a,b)=>b?100*a/b:0),mdi=zip(rma(mdm,14),at,(a,b)=>b?100*a/b:0);
+  return{B,c,e21:ema(c,21),e50:ema(c,50),adx:rma(zip(pdi,mdi,(a,b)=>a+b?100*Math.abs(a-b)/(a+b):0),14)}}
+// dirección de 4h y 1D usando solo velas ya cerradas al momento t (t = hora de cierre de la vela de 1h)
+function htfAt(H4,HD,t,h4s,hds){
+  const last=(H,s)=>{let lo=0,hi=H.B.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(H.B[m].time+s<=t){r=m;lo=m+1}else hi=m-1}return r};
+  const a=last(H4,h4s),d=last(HD,hds);if(a<0||d<0)return{dir:0,adx:0};
+  const c4=H4.c[a],e21=H4.e21[a],e50=H4.e50[a],cd=HD.c[d],d21=HD.e21[d];if(e50==null||d21==null)return{dir:0,adx:0};
+  const up=c4>e50&&e21>e50&&cd>d21,dn=c4<e50&&e21<e50&&cd<d21;return{dir:up?1:dn?-1:0,adx:H4.adx[a]||0}}
+const LAB_STRATS={
+  retroceso:{name:'Fin de retroceso (pequeño o grande)',f(R,B,i,d){const a=R.atr[i];if(!a)return false;
+    let touched=false,deep=0;for(let k=i-6;k<i;k++){if(k<1)continue;const ext=d>0?B[k].low:B[k].high;if(d*(ext-(R.ema21[k]+d*.3*a))<=0)touched=true;if(R.rsi[k]!=null&&(d>0?R.rsi[k]<45:R.rsi[k]>55))touched=true}
+    return touched&&d*(R.close[i]-R.ema9[i])>0&&d*(R.close[i]-(d>0?B[i-1].high:B[i-1].low))>0&&R.macdH[i]!=null&&d*(R.macdH[i]-R.macdH[i-1])>0}},
+  ruptura:{name:'Ruptura de máximos o mínimos de 20 velas',f(R,B,i,d){const H=R.dcU[i-1],L=R.dcL[i-1];if(H==null)return false;let v=0;for(let k=i-20;k<i;k++)v+=B[k].volume;
+    return (d>0?R.close[i]>H:R.close[i]<L)&&B[i].volume>1.2*v/20}},
+  rebote:{name:'Rebote en soporte o resistencia',f(R,B,i,d){const a=R.atr[i];if(!a||i<30)return false;
+    const ref=d>0?Math.min(...B.slice(i-30,i-3).map(b=>b.low)):Math.max(...B.slice(i-30,i-3).map(b=>b.high));const ext=d>0?Math.min(B[i].low,B[i-1].low):Math.max(B[i].high,B[i-1].high);
+    return Math.abs(ext-ref)<.5*a&&d*(R.close[i]-B[i].open)>0&&d*(R.close[i]-(d>0?B[i-1].high:B[i-1].low))>0}},
+  cruce:{name:'Cruce de EMA 9 y 21',f(R,B,i,d){return d>0?cross(R.ema9,R.ema21,i):cross(R.ema21,R.ema9,i)}},
+  supertrend:{name:'Giro del Supertrend',f(R,B,i,d){return R.stDir[i]===d&&R.stDir[i-1]===-d}},
+  rsi:{name:'RSI retoma la tendencia (40/60)',f(R,B,i,d){const r=R.rsi;if(r[i-1]==null)return false;return d>0?r[i-1]<40&&r[i]>=40:r[i-1]>60&&r[i]<=60}},
+  gancho:{name:'Gancho del RSI (retroceso que termina)',f(R,B,i,d){const r=R.rsi;if(r[i-2]==null)return false;return d>0?(r[i-1]<50&&r[i-1]>=38&&r[i-1]<r[i-2]&&r[i]>r[i-1]+2&&R.close[i]>R.ema21[i]):(r[i-1]>50&&r[i-1]<=62&&r[i-1]>r[i-2]&&r[i]<r[i-1]-2&&R.close[i]<R.ema21[i])}},
+  estocastico:{name:'Estocástico gira desde sobreventa/sobrecompra con ADX 15m ≥ 28 (BTC y Oro)',f(R,B,i,d){const k=R.stK,D=R.stD;if(k[i-1]==null||D[i-1]==null||!(R.adx[i]>=28))return false;return d>0?(k[i-1]<30&&k[i]>D[i]&&k[i-1]<=D[i-1]):(k[i-1]>70&&k[i]<D[i]&&k[i-1]>=D[i-1])}},
+  mfi:{name:'MFI gira a favor con ADX 15m ≥ 28 (solo BTC)',only:'BTCUSDT',f(R,B,i,d){const m=R.mfi;if(m[i-1]==null||!(R.adx[i]>=28))return false;return d>0?(m[i-1]<40&&m[i]>m[i-1]+5):(m[i-1]>60&&m[i]<m[i-1]-5)}},
+  psar:{name:'Giro del Parabolic SAR (solo Oro)',only:'XAUUSDT',f(R,B,i,d){const u=R.psarUp;if(u[i-1]==null)return false;return d>0?(u[i]&&!u[i-1]):(!u[i]&&u[i-1])}},
+  macd:{name:'Cruce de MACD a favor de la tendencia',f(R,B,i,d){if(R.macdS[i]==null||R.macdS[i-1]==null)return false;return (d>0?cross(R.macd,R.macdS,i):cross(R.macdS,R.macd,i))&&d*R.macd[i]<0}}};
+function labStop(R,B,i,d){const a=R.atr[i],e=B[i].close;let sw=d>0?Math.min(...B.slice(i-5,i+1).map(b=>b.low))-.2*a:Math.max(...B.slice(i-5,i+1).map(b=>b.high))+.2*a;
+  let r=Math.abs(e-sw);r=Math.min(Math.max(r,a),2.5*a);return e-d*r}
+// señal en la vela i ya cerrada (misma regla en la prueba y en vivo). keys: estrategias a usar
+// lista de 5 puntos (como un trader): contexto, gatillo, invalidación, riesgo/objetivo, sin contradicción
+function labPivot(B,i,d,from){let best=null;for(let j=Math.max(3,i-100);j<=i-3;j++){const b=B[j];let ok=true;
+    for(let k=1;k<=3&&ok;k++){if(d>0?(b.high<=B[j-k].high||b.high<B[j+k].high):(b.low>=B[j-k].low||b.low>B[j+k].low))ok=false}
+    if(!ok)continue;const p=d>0?b.high:b.low;if(d*(p-from)>0&&(best==null||d*(p-best)<0))best=p}return best}
+function labSignal(B,ctx,keys,o,i){const h=ctx.htf[i];if(!h.dir)return null;const d=h.dir,R=ctx.R;
+  const key=keys.find(k=>(!LAB_STRATS[k].only||LAB_STRATS[k].only===ctx.sym)&&LAB_STRATS[k].f(R,B,i,d));if(!key)return null;
+  const px=B[i].close,a=R.atr[i],stop=labStop(R,B,i,d),risk=Math.abs(px-stop),cost=2*o.fee*px,tp=px+d*o.tp*risk,e21=R.ema21[i],rsi=R.rsi[i];
+  let vp=1;if(o.vol&&i>200){let c=0;for(let k=i-192;k<i;k++)if(R.atr[k]/R.close[k]<a/px)c++;vp=c/192}const e50=R.ema50[i],own=o.own===false||(e50!=null&&d*(e21-e50)>0&&d*(px-e50)>0),ext=Math.abs(px-e21)/a,lvl=o.room==null&&!o.live?null:labPivot(B,i,d,px),room=lvl==null?null:Math.abs(lvl-px)/risk;
+  const f2=x=>(+x.toPrecision(6)).toLocaleString('es');
+  const ck=[
+    {n:'Contexto y ubicación',ok:own&&h.adx>=o.adx&&(o.ext===false||ext<=2)&&(!o.vol||vp>=o.vol),t:`${o.vol&&vp<o.vol?'Mercado demasiado quieto (volatilidad más baja que el '+Math.round((1-vp)*100)+'% de los últimos 2 días): el precio no suele llegar al objetivo. ':''}Tendencia del gráfico ${own?(d>0?'alcista':'bajista')+', a favor':'en contra: no se opera contra lo que se ve'}; temporalidades mayores ${d>0?'alcistas':'bajistas'} con fuerza (ADX ${Math.round(h.adx)}${h.adx>=o.adx?'':', débil'}); precio a ${ext.toFixed(1)} ATR de la EMA 21${ext<=2?', entrada en zona':', muy estirado: sería perseguir el precio'}`},
+    {n:'Gatillo confirmado',ok:true,t:`${LAB_STRATS[key].name}, al cierre de la vela`},
+    {n:'Invalidación clara',ok:d*(px-stop)>0,t:`La idea se cae si el precio ${d>0?'baja de':'sube de'} ${f2(stop)} (${d>0?'debajo del último mínimo':'encima del último máximo'})`},
+    {n:'Riesgo y objetivo',ok:!(o.maxFeeR&&cost>o.maxFeeR*risk),t:`Arriesga ${f2(risk)} para ganar ${f2(o.tp*risk)}; la comisión es ${Math.round(cost/risk*100)}% del riesgo${cost>o.maxFeeR*risk?', demasiado alta':''}`},
+    {n:'Sin contradicción',ok:(!o.conf||d*ctx.sc[i]>=.1)&&(o.rsix===false||rsi==null||(d>0?rsi<75:rsi>25))&&(o.room!==true||room==null||room>=1),t:`Indicadores ${d*ctx.sc[i]>=.1?'a favor':'no acompañan'} (consenso ${Math.round(d*ctx.sc[i]*100)}); RSI ${rsi==null?'—':Math.round(rsi)}${rsi!=null&&(d>0?rsi>=75:rsi<=25)?' extremo':''}; ${room==null?`sin ${d>0?'resistencia':'soporte'} cercana`:`${d>0?'resistencia':'soporte'} en ${f2(lvl)} a ${room.toFixed(1)} veces el riesgo${room<1?' (cerca: puede frenar, conviene tomar parte de la ganancia ahí)':''}`}`}];
+  return{d,key,stop,tp,adx:h.adx,ck,ok:ck.every(c=>c.ok)}}
+// prueba en un par. o: tp (R), fee (por lado), adx (mínimo 4h), conf (consenso a favor). Entrada en la apertura siguiente, stop antes que objetivo, salida a las 48 velas
+function labRun(B,ctx,keys,o){keys=[].concat(keys);const T=[];let pos=null;
+  for(let i=60;i<B.length-1;i++){
+    if(pos){const b=B[i];let ex=null;
+      if(pos.d>0?b.low<=pos.stop:b.high>=pos.stop)ex=pos.stop;else if(pos.d>0?b.high>=pos.tp:b.low<=pos.tp)ex=pos.tp;else if(i-pos.i>=48)ex=b.close;
+      if(ex==null&&o.part&&!pos.p&&(pos.d>0?b.high>=pos.e+pos.risk:b.low<=pos.e-pos.risk)){pos.p=1;pos.stop=pos.e}
+      if(ex!=null){const rr=pos.d*(ex-pos.e)/pos.risk,r=(pos.p?o.part+(1-o.part)*rr:rr)-o.fee*(pos.e+ex)/pos.risk;T.push({t:B[pos.i].time,d:pos.d,r,k:pos.k});pos=null}
+      continue}
+    const g=labSignal(B,ctx,keys,o,i);if(!g||!g.ok)continue;
+    const e=B[i+1].open,risk=Math.abs(e-g.stop);if(!(risk>0)||g.d*(e-g.stop)<=0)continue;
+    pos={d:g.d,e,stop:g.stop,risk,tp:e+g.d*o.tp*risk,i:i+1,k:g.key}}
+  return T}
+// modos: velas de entrada y dos temporalidades de respaldo (segundos)
+const LAB_MODES={micro:{name:'Muy rápido: entrada en 5m, respaldo 15m y 1h',tf:'5m',s:300,h:[900,3600],hn:['15m','1h']},
+  corto:{name:'Microtendencias: entrada en 15m, respaldo 1h y 4h (recomendado)',tf:'15m',s:900,h:[3600,14400],hn:['1h','4h']},
+  swing:{name:'Swing: entrada en 1h, respaldo 4h y 1D',tf:'1h',s:3600,h:[14400,86400],hn:['4h','1D']}};
+function labCtx(B,off,M){M=M||LAB_MODES.swing;const R=calc(B),H1=htfPrep(resample(B,M.h[0],off)),H2=htfPrep(resample(B,M.h[1],off));
+  return{R,sc:R.close.map((_,i)=>i>60?score(R,i):0),htf:B.map(b=>htfAt(H1,H2,b.time+M.s,M.h[0],M.h[1]))}}
+function labStats(T){const n=T.length;if(!n)return{n:0,win:0,exp:0,pf:0,dd:0,sum:0};let w=0,gw=0,gl=0,eq=0,pk=0,dd=0;
+  for(const t of T){if(t.r>0){w++;gw+=t.r}else gl-=t.r;eq+=t.r;pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq)}
+  return{n,win:w/n,exp:eq/n,pf:gl?gw/gl:gw?99:0,dd,sum:eq}}
+/* ---------- análisis dibujado: estructura (giros, BOS/CHoCH), zonas y escenario condicional ---------- */
+// mira solo velas cerradas hasta i. Zona = vela de origen del impulso que rompió el último giro; muere si una vela cierra al otro lado
+function anStruct(B,atr,i,n=240){const ev=[],piv=[];let Z=[],H=null,L=null,dir=0;
+  for(let j=Math.max(6,i-n);j<=i;j++){const p=j-3,a=atr[j];if(!a)continue;let hi=true,lo=true;
+    for(let k=1;k<=3;k++){if(B[p].high<=B[p-k].high||B[p].high<B[p+k].high)hi=false;if(B[p].low>=B[p-k].low||B[p].low>B[p+k].low)lo=false}
+    if(hi){H={i:p,p:B[p].high};piv.push({...H,d:1})}if(lo){L={i:p,p:B[p].low};piv.push({...L,d:-1})}
+    Z=Z.filter(z=>z.d*(B[j].close-(z.d>0?z.lo:z.hi))>=0);
+    for(const d of [1,-1]){const P=d>0?H:L;if(!P||P.x||d*(B[j].close-P.p)<=0)continue;P.x=1;
+      ev.push({i:j,from:P.i,p:P.p,d,k:dir===-d?'CHoCH':'BOS'});dir=d;
+      let o=P.i;for(let k=P.i;k<=j;k++)if(d>0?B[k].low<=B[o].low:B[k].high>=B[o].high)o=k;
+      const b=B[o],w=Math.min(1.2*a,Math.max(.35*a,d>0?Math.max(b.open,b.close)-b.low:b.high-Math.min(b.open,b.close)));
+      const z=d>0?{d,i:o,lo:b.low,hi:b.low+w}:{d,i:o,lo:b.high-w,hi:b.high};
+      Z=Z.filter(y=>y.d!==d||y.hi<z.lo||y.lo>z.hi);Z.push(z)}}
+  return{ev,piv,Z,dir}}
+// c: {h1,h4} dirección de las temporalidades mayores (1, -1, 0) y px, precio en vivo si lo hay
+function anScenario(B,R,i,c){const a=R.atr[i],px=c.px||B[i].close,e21=R.ema21[i],e100=R.ema100[i];if(!a||e100==null)return null;
+  const st=anStruct(B,R.atr,i),V=[['Estructura del gráfico',st.dir],['EMA 21 contra EMA 100',Math.sign(e21-e100)],['Tendencia en 1h',c.h1],['Tendencia en 4h',c.h4]];
+  const sum=V.reduce((s,v)=>s+v[1],0),d=sum>=2?1:sum<=-2?-1:0,o={st,V,sum,d,px,a,e21,e100,i};
+  if(!d)return o;
+  const near=z=>d>0?z.hi:z.lo,far=z=>d>0?z.lo:z.hi;
+  let z=st.Z.filter(z=>z.d===d&&d*(px-far(z))>0&&d*(px-near(z))<=4*a).sort((x,y)=>d*(near(y)-near(x)))[0];o.src='origen';
+  if(!z){const m=[[e21,'EMA 21'],[e100,'EMA 100']].find(m=>d*(px-m[0])>0&&d*(px-m[0])<=4*a);if(!m){o.d=0;o.lost=d;return o}z={d,i:i-12,lo:m[0]-.25*a,hi:m[0]+.25*a};o.src=m[1]}
+  o.z=z;o.entry=near(z);o.stop=far(z)-d*.3*a;if(d*(o.entry-o.stop)<a)o.stop=o.entry-d*a;
+  const risk=Math.abs(o.entry-o.stop),rr=p=>d*(p-o.entry)/risk;
+  const lv=[...st.piv.filter(p=>p.d===d).map(p=>p.p),...st.Z.filter(z=>z.d===-d).map(z=>near(z)===z.hi?z.lo:z.hi)].filter(p=>rr(p)>.5).sort((x,y)=>d*(x-y));
+  const t=lv.find(p=>rr(p)>=1.5&&d*(p-px)>.3*a);o.tp=t??(d>0?Math.max(o.entry+2*risk,px+a):Math.min(o.entry-2*risk,px-a));o.lvl=t!=null;o.obs=lv.find(p=>rr(p)<1.5&&d*(o.tp-p)>0)??null;o.rr=rr(o.tp);return o}
+// estado del escenario s con las velas cerradas j=s.i+1…n: espera → zona → confirmado, o anulado / se fue sin entrar
+function anState(B,s,n){let k='espera',at=s.i;const d=s.d,inz=b=>d>0?b.low<=s.entry:b.high>=s.entry;
+  if(d*(s.px-s.entry)<=0)k='zona';
+  for(let j=s.i+1;j<=n;j++){const b=B[j],q=B[j-1];
+    if(k==='confirmado'){if(d>0?b.low<=s.stop:b.high>=s.stop)return{k:'stop',at:j,ent:s.ent};if(d>0?b.high>=s.tp:b.low<=s.tp)return{k:'objetivo',at:j,ent:s.ent};continue}
+    if(d*(b.close-s.stop)<=0)return{k:'anulado',at:j};
+    if(k==='espera'&&inz(b)){k='zona';at=j}
+    if(k==='espera'&&(d>0?b.high>=s.tp:b.low<=s.tp))return{k:'sefue',at:j};
+    if(k==='zona'&&d*(b.close-b.open)>0&&(d>0?b.close>q.high:b.close<q.low)){
+      if(d*(s.tp-b.close)<Math.abs(b.close-s.stop))return{k:'tarde',at:j};k='confirmado';at=j;s.ent=b.close}
+    if(j-s.i>=48&&k!=='confirmado')return{k:'vencido',at:j}}
+  return{k,at,ent:s.ent}}
+</script>
+
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
+const API='https://data-api.binance.vision/api/v3',WSS='wss://data-stream.binance.vision/ws/';
+// oro XAUUSD: contrato perpetuo XAUUSDT de Binance Futuros (datos públicos y gratis)
+const FUT=new Set(['XAUUSDT']),FAPI='https://fapi.binance.com/fapi/v1',FWSS='wss://fstream.binance.com/ws/';
+const KL=sym=>(FUT.has(sym)?FAPI:API)+'/klines?symbol='+sym,nameOf=s=>s==='XAUUSDT'?'XAUUSD':s;
+const OFF=-new Date().getTimezoneOffset()*60;
+const TF=['1m','5m','15m','30m','1h','4h','1d','1w'];
+const PAIRS=['XAUUSDT','BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT','LINKUSDT','SUIUSDT'];
+const store={get(k,d){try{const v=localStorage.getItem('mesa.'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('mesa.'+k,JSON.stringify(v))}catch{}}};
+
+const OVL=[
+  ['sma20','SMA 20',[['sma20','#f0b90b']]],['sma50','SMA 50',[['sma50','#3b82f6']]],['sma200','SMA 200',[['sma200','#e879f9']]],
+  ['ema9','EMA 9',[['ema9','#22d3ee']]],['ema21','EMA 21',[['ema21','#fb923c']]],['ema50','EMA 50',[['ema50','#a3e635']]],['ema100','EMA 100',[['ema100','#ef4444']]],['ema200','EMA 200',[['ema200','#f472b6']]],
+  ['wma20','WMA 20',[['wma20','#c084fc']]],['hma21','Hull MA 21',[['hma21','#2dd4bf']]],['vwap','VWAP diario',[['vwap','#fde047']]],
+  ['bb','Bollinger 20,2',[['bbU','#60a5fa'],['bbM','#60a5fa',2],['bbL','#60a5fa']]],
+  ['kc','Keltner 20,2',[['kcU','#f59e0b'],['kcM','#f59e0b',2],['kcL','#f59e0b']]],
+  ['dc','Donchian 20',[['dcU','#34d399'],['dcM','#34d399',2],['dcL','#34d399']]],
+  ['ichi','Ichimoku',[['tenkan','#38bdf8'],['kijun','#f43f5e'],['spanA','#16c784',2],['spanB','#ea3943',2]]],
+  ['st','Supertrend 10,3',[['stUp','#16c784'],['stDn','#ea3943']]],
+  ['psar','Parabolic SAR',[['psar','#e2e8f0','dot']]]];
+const OSC=[
+  ['rsi','RSI 14',[['rsi','#a78bfa']],[30,70]],['macd','MACD 12,26,9',[['macdH','#64748b','hist'],['macd','#3b82f6'],['macdS','#f97316']],[0]],
+  ['stoch','Estocástico 14,3',[['stK','#3b82f6'],['stD','#f97316']],[20,80]],['srsi','Stoch RSI',[['srK','#3b82f6'],['srD','#f97316']],[20,80]],
+  ['cci','CCI 20',[['cci','#22d3ee']],[-100,100]],['wr','Williams %R',[['wr','#f472b6']],[-80,-20]],
+  ['adx','ADX / DMI 14',[['adx','#f0b90b'],['pdi','#16c784'],['mdi','#ea3943']],[20]],['atr','ATR 14',[['atr','#94a3b8']],[]],
+  ['obv','OBV',[['obv','#60a5fa']],[]],['mfi','MFI 14',[['mfi','#2dd4bf']],[20,80]],['roc','ROC 12',[['roc','#fb923c']],[0]],
+  ['mom','Momentum 10',[['mom','#a3e635']],[0]],['cmf','Chaikin MF 20',[['cmf','#38bdf8','hist']],[0]],['ao','Awesome Osc.',[['ao','#16c784','hist']],[0]],
+  ['trix','TRIX 15',[['trix','#e879f9']],[0]]];
+
+const S={px:{},mtf:null,plan:null,planLines:[],alerts:store.get('alerts',[]),paper:store.get('paper',{cash:10000,pos:[],hist:[]}),sym:store.get('sym','BTCUSDT'),tf:store.get('tf','15m'),B:[],R:null,ws:null,ov:{},panes:[],bt:null,on:store.get('on',{ovl:['ema21','ema50','bb'],osc:['rsi','macd']})};
+const cv=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+const base=()=>({autoSize:true,layout:{background:{color:'transparent'},textColor:cv('--mut'),fontFamily:'Red Hat Text, system-ui'},grid:{vertLines:{color:cv('--grid')},horzLines:{color:cv('--grid')}},rightPriceScale:{borderVisible:false,minimumWidth:78},timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false},crosshair:{mode:0}});
+const fmt=x=>x==null||!isFinite(x)?'—':x.toLocaleString('es',{maximumFractionDigits:Math.abs(x)>=100?2:Math.abs(x)>=1?3:6});
+const pct=x=>(x>=0?'+':'')+(x*100).toFixed(2)+'%';
+const when=t=>new Date((t-OFF)*1000).toLocaleString('es',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2200)};
+const err=m=>{const e=$('#err');e.textContent=m||'';e.style.display=m?'block':'none'};
+
+if(!window.LightweightCharts){err('No se pudo cargar la librería de gráficos. Revise su conexión a internet.');}
+const LW=window.LightweightCharts;
+const main=LW.createChart($('#chart'),base());
+const candles=main.addCandlestickSeries({upColor:cv('--up'),downColor:cv('--dn'),borderVisible:false,wickUpColor:cv('--up'),wickDownColor:cv('--dn')});
+const vol=main.addHistogramSeries({priceScaleId:'vol',priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false});
+main.priceScale('vol').applyOptions({scaleMargins:{top:.82,bottom:0}});
+let syncing=false;
+const sync=src=>r=>{if(!r||syncing)return;syncing=true;for(const c of [main,...S.panes.map(p=>p.chart)])if(c!==src)c.timeScale().setVisibleLogicalRange(r);syncing=false};
+main.timeScale().subscribeVisibleLogicalRangeChange(sync(main));
+
+const lineData=key=>S.B.map((b,i)=>{const v=S.R[key][i];return v==null||!isFinite(v)?{time:b.time}:{time:b.time,value:v}});
+function addLines(chart,lines){return lines.map(([key,color,kind])=>{
+  const s=kind==='hist'?chart.addHistogramSeries({color,priceLineVisible:false,lastValueVisible:false})
+    :chart.addLineSeries({color,lineWidth:kind===2?1:2,lineStyle:kind===2?2:0,priceLineVisible:false,lastValueVisible:kind!==2&&kind!=='dot',crosshairMarkerVisible:false,...(kind==='dot'?{lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:1.5}:{})});
+  return{s,key,kind,color}})}
+function paint(list){for(const x of list){let d=lineData(x.key);if(x.kind==='hist')d=d.map(p=>p.value==null?p:{...p,color:p.value>=0?cv('--up')+'99':cv('--dn')+'99'});x.s.setData(d)}}
+
+function toggleOvl(id,on){
+  if(S.ov[id]){for(const x of S.ov[id])main.removeSeries(x.s);delete S.ov[id]}
+  if(on){const d=OVL.find(o=>o[0]===id);S.ov[id]=addLines(main,d[2]);if(S.R)paint(S.ov[id])}
+  legend()}
+function toggleOsc(id,on){
+  const i=S.panes.findIndex(p=>p.id===id);
+  if(i>=0){S.panes[i].chart.remove();S.panes[i].el.remove();S.panes.splice(i,1)}
+  if(!on)return;
+  const d=id==='eq'?['eq','Curva de capital',[['eq','#f0b90b']],[1]]:OSC.find(o=>o[0]===id);
+  const el=document.createElement('div');el.className='pane';el.innerHTML=`<div class="ph"><b>${esc(d[1])}</b><button aria-label="Cerrar">×</button></div><div class="pc"></div>`;
+  $('#panes').appendChild(el);
+  const chart=LW.createChart(el.querySelector('.pc'),{...base(),timeScale:{visible:false}});
+  const lines=addLines(chart,d[2]);
+  for(const lv of d[3])lines[lines.length-1].s.createPriceLine({price:lv,color:cv('--mut'),lineWidth:1,lineStyle:2,axisLabelVisible:false});
+  const p={id,el,chart,lines};S.panes.push(p);
+  chart.timeScale().subscribeVisibleLogicalRangeChange(sync(chart));
+  el.querySelector('button').onclick=()=>{toggleOsc(id,false);const c=document.querySelector(`#osl input[value="${id}"]`);if(c)c.checked=false;save()};
+  if(id==='eq'&&S.bt)lines[0].s.setData(S.bt.curve);else if(S.R)paint(lines);
+  const r=main.timeScale().getVisibleLogicalRange();if(r)chart.timeScale().setVisibleLogicalRange(r)}
+function legend(){$('#legend').innerHTML=Object.keys(S.ov).map(id=>{const d=OVL.find(o=>o[0]===id);return`<span><i class="sw" style="display:inline-block;background:${d[2][0][1]}"></i> ${esc(d[1])}</span>`}).join('')}
+function save(){store.set('on',{ovl:Object.keys(S.ov),osc:S.panes.map(p=>p.id).filter(x=>x!=='eq')})}
+
+// paneles de control
+$('#ovl').innerHTML=OVL.map(([id,n,l])=>`<label><input type="checkbox" value="${id}"><i class="sw" style="background:${l[0][1]}"></i>${esc(n)}</label>`).join('');
+$('#osl').innerHTML=OSC.map(([id,n,l])=>`<label><input type="checkbox" value="${id}"><i class="sw" style="background:${l[l.length-1][1]}"></i>${esc(n)}</label>`).join('');
+for(const c of document.querySelectorAll('#ovl input')){c.checked=S.on.ovl.includes(c.value);c.onchange=()=>{toggleOvl(c.value,c.checked);save()};if(c.checked)toggleOvl(c.value,true)}
+for(const c of document.querySelectorAll('#osl input')){c.checked=S.on.osc.includes(c.value);c.onchange=()=>{toggleOsc(c.value,c.checked);save()}}
+const initPanes=()=>{for(const c of document.querySelectorAll('#osl input:checked'))if(!S.panes.some(p=>p.id===c.value))toggleOsc(c.value,true)};
+for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button,.tab'))x.classList.remove('on');b.classList.add('on');$('#t-'+b.dataset.t).classList.add('on')};
+$('#tfs').innerHTML=TF.map(t=>`<button data-tf="${t}">${t}</button>`).join('');
+for(const b of document.querySelectorAll('#tfs button'))b.onclick=()=>{S.tf=b.dataset.tf;store.set('tf',S.tf);load()};
+$('#strat').innerHTML=Object.entries(STRATS).map(([k,s])=>`<option value="${k}">${esc(s.name)}</option>`).join('');
+const params=()=>{const s=STRATS[$('#strat').value];$('#prm').innerHTML=Object.entries(s.p).map(([k,v])=>`<label>${esc(k)}<input type="number" step="any" data-k="${k}" value="${v}"></label>`).join('')};
+$('#strat').onchange=params;params();
+$('#run').onclick=runBT;
+$('#go').onclick=()=>{S.sym=$('#sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');load()};
+$('#sym').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+
+// datos de Binance
+const toBar=k=>({time:k[0]/1000+OFF,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]});
+async function load(){
+  err('');anPrim.s=anPrim.k=null;$('#sym').value=S.sym;store.set('sym',S.sym);
+  for(const b of document.querySelectorAll('#tfs button'))b.classList.toggle('on',b.dataset.tf===S.tf);
+  for(const b of document.querySelectorAll('#tape button'))b.classList.toggle('on',b.dataset.s===S.sym);
+  $('#live').textContent='cargando…';
+  try{
+    let all=[],end='';
+    for(let k=0;k<2;k++){const r=await fetch(`${KL(S.sym)}&interval=${S.tf}&limit=1000${end}`);if(!r.ok)throw new Error(r.status===400?'Par no encontrado en Binance: '+S.sym:'Binance respondió '+r.status);
+      const d=await r.json();all=d.concat(all);if(d.length<1000)break;end='&endTime='+(d[0][0]-1)}
+    const seen=new Map();for(const k of all)seen.set(k[0],k);S.B=[...seen.values()].sort((x,y)=>x[0]-y[0]).map(toBar);recalc(true);initPanes();stream();S.px[S.sym]=S.B[S.B.length-1].close;anRestore();refreshMarkers();showAuto();runMTF();
+  }catch(e){err('No se pudieron traer los datos. '+e.message);$('#live').textContent='sin conexión'}}
+function recalc(first){
+  S.R=calc(S.B);
+  candles.setData(S.B);vol.setData(S.B.map(b=>({time:b.time,value:b.volume,color:(b.close>=b.open?cv('--up'):cv('--dn'))+'55'})));
+  for(const id in S.ov)paint(S.ov[id]);for(const p of S.panes)if(p.id!=='eq')paint(p.lines);
+  if(first){for(const l of S.planLines)candles.removePriceLine(l);S.planLines=[];S.aiPlan=null;$('#aisig').innerHTML='';main.timeScale().setVisibleLogicalRange({from:S.B.length-160,to:S.B.length+5});S.bt=null;S.btMk=[];refreshMarkers();toggleOsc('eq',false);$('#stats').innerHTML='';$('#trades').innerHTML=''}
+  sigs();head()}
+function head(){const b=S.B[S.B.length-1];if(!b)return;const p=S.B.find(x=>x.time>=b.time-86400)||S.B[0];const ch=b.close/p.open-1;
+  $('#px').textContent=fmt(b.close);$('#chg').textContent=pct(ch)+' 24h';$('#chg').className=ch>=0?'up':'dn';document.title=`${fmt(b.close)} ${S.sym} · Mesa de trading`}
+function stream(){
+  if(S.ws){S.ws.onclose=null;S.ws.close()}
+  const ws=new WebSocket(`${FUT.has(S.sym)?FWSS:WSS}${S.sym.toLowerCase()}@kline_${S.tf}`);S.ws=ws;
+  ws.onopen=()=>$('#live').textContent='● en vivo';
+  ws.onclose=()=>{$('#live').textContent='reconectando…';setTimeout(()=>{if(S.ws===ws)stream()},3000)};
+  ws.onmessage=e=>{const k=JSON.parse(e.data).k;const bar=toBar([k.t,k.o,k.h,k.l,k.c,k.v]);const last=S.B[S.B.length-1];
+    if(last&&bar.time>last.time+(TFSEC[S.tf]||900)){if(!S.refill){S.refill=true;load().finally(()=>S.refill=false)}return}// se perdieron velas (celular dormido): recargar
+    if(last&&bar.time===last.time)S.B[S.B.length-1]=bar;else if(!last||bar.time>last.time)S.B.push(bar);else return;
+    S.px[S.sym]=bar.close;onPrice(S.sym,bar.close);candles.update(bar);vol.update({time:bar.time,value:bar.volume,color:(bar.close>=bar.open?cv('--up'):cv('--dn'))+'55'});head();
+    if(k.x){recalc(false);pendClose(bar);anTick(S.B.length-1);if(S.hypAuto)runMTF()}}}
+async function tape(){
+  try{const sp=PAIRS.filter(x=>!FUT.has(x)),fu=PAIRS.filter(x=>FUT.has(x));const r=await fetch(`${API}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(sp))}`);let d=await r.json();
+    const fd=await Promise.all(fu.map(x=>fetch(`${FAPI}/ticker/24hr?symbol=${x}`).then(r=>r.ok?r.json():null).catch(()=>null)));d=[...fd.filter(x=>x&&x.symbol),...d];
+    $('#tape').innerHTML=d.map(t=>{const c=+t.priceChangePercent;return`<button data-s="${esc(t.symbol)}" class="${t.symbol===S.sym?'on':''}"><b>${esc(t.symbol==='XAUUSDT'?'XAUUSD':t.symbol.replace('USDT',''))}</b>${esc(fmt(+t.lastPrice))}<span class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(2)}%</span></button>`}).join('');
+    for(const b of document.querySelectorAll('#tape button'))b.onclick=()=>{S.sym=b.dataset.s;load()}}catch{}}
+
+// señales
+function sigs(){
+  const i=S.B.length-2;if(i<1)return;const list=signalsAt(S.R,i),sc=score(S.R,i);
+  const n=s=>list.filter(x=>x.s===s).length;$('#gc2').textContent=`${S.tf}: consenso ${(sc*100).toFixed(0)} · ${n(1)} compra · ${n(0)} neutral · ${n(-1)} venta`;
+  $('#sigs').innerHTML=list.map(x=>`<tr><td>${esc(x.name)}</td><td class="r">${esc(fmt(x.v))}</td><td class="r ${x.s>0?'up':x.s<0?'dn':'mut'}">${x.s==null?'—':x.s>0?'Compra':x.s<0?'Venta':'Neutral'}</td></tr>`).join('')}
+
+// backtest
+function runBT(){
+  if(!S.R)return;const key=$('#strat').value,s=STRATS[key],p={};
+  for(const inp of document.querySelectorAll('#prm input'))p[inp.dataset.k]=+inp.value;
+  const fee=Math.max(0,+$('#fee').value||0)/100,r=backtest(S.B,s.make(S.B,S.R,p),fee);S.bt={...r,name:s.name,p};
+  const st=[['Retorno de la estrategia',pct(r.ret),r.ret>=0],['Comprar y mantener',pct(r.bh),r.bh>=0],['Operaciones cerradas',r.trades.length],['Acierto',(r.win*100).toFixed(0)+'%'],['Caída máxima','-'+(r.mdd*100).toFixed(1)+'%',false],['Factor de beneficio',isFinite(r.pf)?r.pf.toFixed(2):'∞']];
+  $('#stats').innerHTML=st.map(([a,b,g])=>`<div><span>${a}</span><b class="${g===true?'up':g===false?'dn':''}">${esc(b)}</b></div>`).join('');
+  $('#trades').innerHTML=r.trades.slice(-15).reverse().map(t=>`<tr><td>${esc(when(t.t0))}</td><td>${esc(when(t.t1))}</td><td class="r ${t.r>=0?'up':'dn'}">${pct(t.r)}</td></tr>`).join('')+(r.open?`<tr><td>${esc(when(r.open.t0))}</td><td>abierta</td><td class="r mut">—</td></tr>`:'');
+  const mk=[];for(const t of r.trades){mk.push({time:t.t0,position:'belowBar',color:cv('--up'),shape:'arrowUp',text:'C'},{time:t.t1,position:'aboveBar',color:cv('--dn'),shape:'arrowDown',text:'V'})}
+  if(r.open)mk.push({time:r.open.t0,position:'belowBar',color:cv('--up'),shape:'arrowUp',text:'C'});
+  S.btMk=mk;refreshMarkers();
+  toggleOsc('eq',true)}
+
+// Claude
+function report(){
+  const b=S.B[S.B.length-1];
+  let t=`Usted es un trader profesional y analista técnico de cripto. Responda en español, trato de usted, claro y directo. Si viene una imagen adjunta, es el gráfico actual. Sea exigente: solo proponga una operación si hay confluencia real entre temporalidades y una relación riesgo/beneficio de al menos 1,5. Si no, diga ESPERAR. No es asesoría financiera.
+
+MERCADO: ${S.sym} (Binance spot). Precio actual ${fmt(b.close)}. Hora local ${new Date().toLocaleString('es')}.
+`;
+  if(S.mtf){
+    for(const x of S.mtf.L){const a=x.a,R=a.R,i=a.i,g=k=>fmt(R[k][i]);
+      t+=`
+=== ${x.tf} ===
+Tendencia (EMA50/200): ${a.trend>0?'alcista':a.trend<0?'bajista':'lateral'} · consenso de 23 indicadores ${(a.score*100).toFixed(0)}/100
+Medias: EMA9 ${g('ema9')} EMA21 ${g('ema21')} EMA50 ${g('ema50')} EMA200 ${g('ema200')} SMA200 ${g('sma200')} VWAP ${g('vwap')}
+Bollinger ${g('bbL')}/${g('bbM')}/${g('bbU')} · Donchian ${g('dcL')}/${g('dcU')} · Ichimoku Tenkan ${g('tenkan')} Kijun ${g('kijun')} SpanA ${g('spanA')} SpanB ${g('spanB')}
+Supertrend ${a.st===1?'alcista':'bajista'} · SAR ${R.psarUp[i]?'debajo':'encima'} · RSI ${g('rsi')} · MACD ${g('macd')}/${g('macdS')} hist ${g('macdH')} · Estoc ${g('stK')}/${g('stD')} · StochRSI ${g('srK')}
+ADX ${g('adx')} (+DI ${g('pdi')} −DI ${g('mdi')}) · ATR ${g('atr')} · MFI ${g('mfi')} · CMF ${g('cmf')} · OBV ${g('obv')} · CCI ${g('cci')} · W%R ${g('wr')}
+Soportes: ${a.lv.sup.map(l=>fmt(l.p)+' ('+l.n+' toques)').join(', ')||'—'} · Resistencias: ${a.lv.res.map(l=>fmt(l.p)+' ('+l.n+' toques)').join(', ')||'—'}
+Últimas 12 velas (O/H/L/C): ${x.B.slice(-13,-1).map(c=>`${fmt(c.open)}/${fmt(c.high)}/${fmt(c.low)}/${fmt(c.close)}`).join(' | ')}
+`}
+    const d=S.mtf.d;t+=`
+SEÑAL DEL SISTEMA: ${d.dir>0?'LARGO':d.dir<0?'CORTO':'ESPERAR'} (puntaje ${(d.v*100).toFixed(0)}/100). ${d.why}`;
+    if(S.plan)t+=` Plan sugerido: entrada ${fmt(S.plan.entry)}, stop ${fmt(S.plan.stop)}, objetivo 1 ${fmt(S.plan.tp1)}, objetivo 2 ${fmt(S.plan.tp2)}.`;
+  }
+  t+=anReport();
+  if(LAB.rows)t+=`\nLABORATORIO (${LAB.months} meses, BTC y Oro, ${MODE().name}, objetivo ${LAB.tp}R): `+LAB.rows.map(r=>`${LAB_STRATS[r.k].name} ${r.s.n} ops ${(r.s.win*100).toFixed(0)}% acierto ${r.s.exp.toFixed(2)}R/op`).join('; ')+'.';
+  if(S.bt)t+=`\nÚLTIMO BACKTEST (${S.tf}): ${S.bt.name} ${JSON.stringify(S.bt.p)} → retorno ${pct(S.bt.ret)} vs comprar y mantener ${pct(S.bt.bh)}, ${S.bt.trades.length} operaciones, acierto ${(S.bt.win*100).toFixed(0)}%, caída máxima ${(S.bt.mdd*100).toFixed(1)}%.`;
+  t+=`
+
+PREGUNTA: ${$('#q').value.trim()}
+
+Estructure su respuesta así: 1) Lectura de cada temporalidad en una o dos líneas, 2) Confluencias y contradicciones, 3) Operación propuesta o por qué esperar, 4) Gestión del riesgo (tamaño de posición para arriesgar 1% de la cuenta).
+Termine con UNA línea final que sea solo este JSON, sin texto alrededor:
+{"direccion":"LARGO|CORTO|ESPERAR","entrada":0,"stop":0,"objetivo1":0,"objetivo2":0,"zona_desde":0,"zona_hasta":0,"confianza":0,"resumen":"una frase"}
+(zona_desde y zona_hasta son el rango de precio donde esperaría la reacción antes de entrar.)`;
+  return t}
+$('#copy').onclick=async()=>{if(!S.R)return;if(!S.mtf)toast('Esperando el análisis de temporalidades…');try{await navigator.clipboard.writeText(report());toast('Copiado. Péguelo en Claude.')}catch{const a=$('#ans');a.style.display='block';a.textContent=report();toast('Seleccione el texto de abajo y cópielo')}};
+
+// ---------- multi-temporalidad ----------
+const MTF=[['15m',1],['1h',2],['4h',3],['1d',3]];
+async function runMTF(){
+  const sym=S.sym;$('#mtft').textContent='analizando…';
+  try{
+    const L=await Promise.all(MTF.map(async([tf,w])=>{const r=await fetch(`${KL(sym)}&interval=${tf}&limit=500`);if(!r.ok)throw new Error(r.status);
+      const B=(await r.json()).map(toBar);return{tf,w,B,a:analyze(B)}}));
+    if(sym!==S.sym)return;
+    const d=mtfDecision(L),prev=S.mtf&&S.mtf.sym===sym?S.mtf.d.dir:null;
+    S.mtf={sym,L,d};S.plan=tradePlan(d.dir,L[1].a);showMTF();preCheck();if(S.hypAuto)try{hypothesis(true)}catch{}
+    if(prev!==null&&d.dir!==prev&&d.dir!==0)fire(`${sym}: nueva señal ${d.dir>0?'LARGO':'CORTO'} (${d.conf}%)`,'sig',sym);
+    $('#mtft').textContent='actualizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){$('#mtft').textContent='error al analizar: '+e.message}}
+const dirTxt=d=>d>0?'Largo':d<0?'Corto':'Esperar',cls=d=>d>0?'up':d<0?'dn':'';
+function trendOf(a){const R=a.R,i=a.i,e21=R.ema21[i],e50=R.ema50[i],c=R.close[i],adx=R.adx[i]||0,pd=R.pdi[i],md=R.mdi[i];
+  const dir=e21>e50&&c>e50?1:e21<e50&&c<e50?-1:0,f=adx>=40?'muy fuerte':adx>=30?'fuerte':adx>=20?'moderada':'débil';
+  return{dir:adx<20?0:dir,raw:dir,adx,f,pct:Math.min(100,Math.round(adx/50*100))}}
+function showTrend(){const {L}=S.mtf,m=MODE();const want=[m.tf,m.hn[0],m.hn[1]].map(x=>x.toLowerCase());
+  const rows=L.map(x=>({tf:x.tf,t:trendOf(x.a),use:want.includes(x.tf)}));
+  const used=rows.filter(r=>r.use),all=used.length&&used.every(r=>r.t.raw===used[0].t.raw&&r.t.raw!==0);
+  const verdict=all?(used[0].t.raw>0?'<b class="up">Todas a favor de COMPRA: solo se buscan compras</b>':'<b class="dn">Todas a favor de VENTA: solo se buscan ventas</b>'):'<b>No coinciden: no se abren entradas hasta que se alineen</b>';
+  $('#trendbox').innerHTML=`<div class="card"><span class="note">Fuerza y dirección de la tendencia</span>
+  ${rows.map(r=>`<div style="display:flex;align-items:center;gap:8px;margin:6px 0;${r.use?'':'opacity:.55'}"><b style="width:34px">${r.tf}</b><span class="${cls(r.t.raw)}" style="width:72px">${r.t.raw>0?'▲ Sube':r.t.raw<0?'▼ Baja':'◆ Lateral'}</span><div style="flex:1;height:8px;background:#ffffff18;border-radius:4px"><i style="display:block;height:8px;border-radius:4px;width:${r.t.pct}%;background:${r.t.raw>0?cv('--up'):r.t.raw<0?cv('--dn'):cv('--mut')}"></i></div><span class="note" style="width:100px;text-align:right;white-space:nowrap;line-height:1.2">${r.t.f}<br>ADX ${Math.round(r.t.adx)}</span></div>`).join('')}
+  <p class="note" style="margin-bottom:0">${verdict}. Para entradas se usan ${esc(m.tf)}, ${esc(m.hn[0])} y ${esc(m.hn[1])} (las otras se ven más claras). La dirección sale de la EMA 21 contra la EMA 50; la fuerza, del ADX: menos de 20 es débil o lateral, más de 30 es fuerte.</p></div>`}
+// ---------- posible entrada e hipótesis (15m) ----------
+const TFSEC={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,'1w':604800};S.hyp=[];
+function clearHyp(keep){for(const x of S.hyp)try{main.removeSeries(x)}catch{}S.hyp=[];for(const l of S.planLines)candles.removePriceLine(l);S.planLines=[];if(!keep){$('#hypo').innerHTML='';S.pend=null;S.hypAuto=false}}
+function hypSeg(t0,t1,v,color,title,w){const x=main.addLineSeries({color,lineWidth:w||2,lineStyle:0,priceLineVisible:false,lastValueVisible:true,title,crosshairMarkerVisible:false});x.setData([{time:t0,value:v},{time:t1,value:v}]);S.hyp.push(x)}
+// orden pendiente: avisa al llegar a la zona, confirma con el cierre de 15m o cancela
+function pendTouch(sym,px){const p=S.pend;if(!p||p.sym!==sym||p.hit)return;if(p.d*(px-p.zone)<=0){p.hit=Date.now();
+  fire(`${nameOf(sym)}: el precio LLEGÓ a la zona de ${p.d>0?'compra':'venta'} (${fmt(p.zone)}).\nAhora espere que una vela de 15m cierre ${p.d>0?'verde y arriba':'roja y abajo'} de la anterior. Stop ${fmt(p.stop)} · Objetivo ${fmt(p.tp1)}.`)}}
+function pendClose(bar){const p=S.pend;if(!p||p.sym!==S.sym||S.tf!=='15m')return;const prev=S.B[S.B.length-2];
+  if(p.d*(bar.close-p.stop)<=0){fire(`${nameOf(p.sym)}: idea CANCELADA. Una vela de 15m cerró ${p.d>0?'debajo':'encima'} del stop (${fmt(p.stop)}). No entrar.`);p.hit=0;p.dead=true;return}
+  if(p.hit&&!p.done&&prev&&(p.d>0?bar.close>bar.open&&bar.close>prev.high:bar.close<bar.open&&bar.close<prev.low)&&p.d*(bar.close-S.R.ema21[S.B.length-1])>0){p.done=true;
+    fire(`${nameOf(p.sym)}: GATILLO CONFIRMADO, ${p.d>0?'COMPRA':'VENTA'} en ${fmt(bar.close)}\n${sizeTxt(p.sym,bar.close,p.stop)}\nLa vela de 15m cerró a favor después de tocar la zona.\nStop ${fmt(p.stop)} · Objetivo 1 ${fmt(p.tp1)} · Objetivo 2 ${fmt(p.tp2)}.`)}}
+function hypLine(pts,color){const x=main.addLineSeries({color,lineWidth:2,lineStyle:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+  const seen=new Set();x.setData(pts.filter(p=>!seen.has(p.time)&&seen.add(p.time)));S.hyp.push(x)}
+function hypothesis(auto){if(!S.mtf||S.mtf.sym!==S.sym){if(!auto)toast('Esperando el análisis…');return}const old=S.pend;clearHyp(true);S.hypAuto=true;
+  const L=S.mtf.L,a=L[0].a,R=a.R,i=a.i,B=L[0].B,t15=trendOf(L[0].a),t1=trendOf(L[1].a),t4=trendOf(L[2].a),px=S.px[S.sym]||B[B.length-1].close,atr=R.atr[i],e21=R.ema21[i];
+  const T0=S.B[S.B.length-1].time,st=900,ts=TFSEC[S.tf]||900,P=(k,v)=>({time:T0+Math.max(1,Math.round(k*st/ts))*ts,value:v}),f=fmt;
+  let d=t15.raw&&t15.raw===t1.raw&&t4.raw===t15.raw?t15.raw:0,why='';
+  if(!d)why=`15m va ${t15.raw>0?'subiendo':t15.raw<0?'bajando':'de lado'}, 1h ${t1.raw>0?'subiendo':t1.raw<0?'bajando':'de lado'} y 4h ${t4.raw>0?'subiendo':t4.raw<0?'bajando':'de lado'}: no coinciden las tres.`;
+  if(d){const ph=[];for(let j=i-3;j>=Math.max(3,i-60)&&ph.length<2;j--){let ok=true;for(let k=1;k<=3&&ok;k++){if(d>0?(B[j].high<=B[j-k].high||B[j].high<B[j+k].high):(B[j].low>=B[j-k].low||B[j].low>B[j+k].low))ok=false}if(ok)ph.push(d>0?B[j].high:B[j].low)}
+    if(ph.length===2&&d*(ph[0]-ph[1])<0&&d*(px-e21)<0){why=`En 15m el precio perdió la EMA 21 y viene haciendo ${d>0?'máximos más bajos':'mínimos más altos'}: la microtendencia se está debilitando.`;d=0}}
+  const far0=d?d*(px-e21)/atr:0;if(d&&far0>0.3&&far0<=0.6){why=`El precio está un poco estirado sobre la EMA 21: ni en zona ni lejos. Mejor esperar el retroceso.`;d=0}
+  if(!d){const lo=Math.min(...B.slice(-33,-1).map(b=>b.low)),hi=Math.max(...B.slice(-33,-1).map(b=>b.high));
+    S.pend=null;hypSeg(P(1,0).time,P(30,0).time,hi,cv('--up'),'Techo');hypSeg(P(1,0).time,P(30,0).time,lo,cv('--dn'),'Piso');
+    $('#hypo').innerHTML=`<div class="card"><span class="note">Hipótesis en 15m · ${esc(nameOf(S.sym))}</span><div class="big">Esperar: no hay entrada clara</div>
+    <p class="note">${esc(why)} Lo más probable es que el precio siga moviéndose entre ${f(lo)} y ${f(hi)} (las últimas 8 horas).</p>
+    <p class="note"><b class="up">Si cierra una vela de 15m arriba de ${f(hi)}</b> y 1h y 4h acompañan, se buscaría compra en el retroceso. <b class="dn">Si cierra abajo de ${f(lo)}</b>, se buscaría venta. Dentro del rango no hay entrada.</p></div>`;return}
+  const swing=d>0?Math.min(...B.slice(i-7,i+1).map(b=>b.low)):Math.max(...B.slice(i-7,i+1).map(b=>b.high));
+  const far=d*(px-e21)/atr,zone=far>0.6?e21+d*.2*atr:px,inZone=zone===px;
+  let risk=Math.max(atr,d*(zone-swing)+.2*atr);risk=Math.min(risk,2.5*atr);const stop=zone-d*risk,tp1=zone+d*1.5*risk;
+  const piv=labPivot(B,i,d,zone),lim=d>0?Math.max(tp1,px):Math.min(tp1,px),tp2=piv!=null&&d*(piv-lim)>0?piv:(d*(zone+d*2.5*risk-lim)>0?zone+d*2.5*risk:lim+d*risk);
+  const k1=inZone?1:4;
+  hypLine([P(0,px),P(k1,zone),P(k1+10,tp1),P(k1+18,tp2)],cv('--up'));
+  hypLine([P(0,px),P(k1,zone),P(k1+4,stop),P(k1+10,stop-d*risk)],cv('--dn'));
+  const a1=P(1,0).time,a2=P(Math.max(k1+20,30),0).time;
+  {const ws=main.addLineSeries({lastValueVisible:false,priceLineVisible:false,visible:false}),N=Math.round((k1+24)*900/ts),pts=[];for(let k=1;k<=N;k++)pts.push({time:T0+k*ts});ws.setData(pts);S.hyp.push(ws)}
+  hypSeg(a1,a2,zone,'#f0b90b','Entrada',3);hypSeg(a1,a2,stop,cv('--dn'),'Stop');hypSeg(a1,a2,tp1,cv('--up'),'Obj 1');hypSeg(a1,a2,tp2,cv('--up'),'Obj 2',1);
+  const same=old&&old.sym===S.sym&&old.d===d&&Math.abs(old.zone-zone)<.3*atr;
+  S.pend={sym:S.sym,d,zone,stop,tp1,tp2,e21,hit:same?old.hit:0,done:same?old.done:false};if(S.pend.d*(px-zone)<=0&&!S.pend.hit)S.pend.hit=Date.now();
+  const up=d>0,fav4=t4.raw===d;
+  $('#hypo').innerHTML=`<div class="card"><span class="note">Plan a futuro en 15m · ${esc(nameOf(S.sym))} · se actualiza solo con cada vela nueva · ${new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}</span><div class="big ${cls(d)}">${up?'Posible COMPRA':'Posible VENTA'} ${inZone?'cerca de':'en'} ${f(zone)}</div>
+  <div class="kv"><span>Entrada</span><b>${f(zone)}</b><span>Stop</span><b class="dn">${f(stop)}</b><span>Objetivo 1</span><b class="up">${f(tp1)}</b><span>Objetivo 2</span><b class="up">${f(tp2)}</b></div>
+  <p class="note"><b>${esc(sizeTxt(S.sym,zone,stop))}</b></p>
+  <p class="note"><b class="up">Escenario principal (línea verde):</b> 15m, 1h y 4h van ${up?'al alza':'a la baja'} (fuerza ${t15.f} y ${t1.f}). ${inZone?`El precio ya está en zona de entrada, junto a la EMA 21 (${f(e21)}).`:`El precio está estirado; lo esperado es que ${up?'retroceda':'rebote'} hasta ${f(zone)}, junto a la EMA 21,`} y desde ahí ${up?'vuelva a subir':'vuelva a caer'} hacia ${f(tp1)} y luego ${f(tp2)}${piv!=null&&tp2===piv?` (${up?'resistencia':'soporte'} anterior)`:''}.</p>
+  <p class="note"><b>Estado:</b> ${S.pend.done?'gatillo confirmado, entrada válida':S.pend.hit?'el precio ya está en la zona; esperando la vela de confirmación':'orden pendiente: esperando que el precio llegue a la zona amarilla'}. Le aviso aquí y por Telegram cuando llegue, cuando se confirme o si se cancela.</p>
+  <p class="note"><b>Gatillo a esperar:</b> que al tocar la zona, una vela de 15m cierre ${up?'verde, arriba de la vela anterior y arriba':'roja, debajo de la vela anterior y debajo'} de la EMA 21. Sin ese cierre, no entrar.</p>
+  <p class="note"><b class="dn">Escenario contrario (línea roja):</b> si una vela de 15m cierra ${up?'debajo':'encima'} de ${f(stop)}, la idea se cae y el precio podría ir hacia ${f(stop-d*risk)}. Ahí no se insiste.</p>
+  <p class="note">${fav4?`4h también va ${up?'al alza':'a la baja'}: el escenario tiene más respaldo.`:`Ojo: 4h va ${t4.raw>0?'al alza':t4.raw<0?'a la baja':'de lado'}, en contra. Conviene tomar ganancia en el objetivo 1.`} Es una hipótesis, no una certeza: use siempre el stop. Probado con 8 meses reales, este plan por sí solo queda casi en empate; las entradas con ventaja son las que le llegan con 5 de 5.</p>
+  <div class="row"><button id="hypal">Alerta en la zona de entrada</button><button id="hyppp">Operar en papel</button></div></div>`;
+  $('#hypal').onclick=()=>{addAlert(up?'dn':'up',zone);toast('Alerta creada en la zona de entrada')};
+  $('#hyppp').onclick=()=>{fillPaper({dir:d,entry:zone,stop,tp1,tp2});for(const x of document.querySelectorAll('.tabs button'))if(x.dataset.t==='pp')x.click()};
+  if(!auto){const n=S.B.length,to=n+Math.round((k1+22)*900/ts);setTimeout(()=>main.timeScale().setVisibleLogicalRange({from:n-70,to}),60)}}
+$('#hypgo').onclick=()=>{anClear();hypothesis(false)};$('#hypclr').onclick=()=>{clearHyp();toast('Dibujo borrado')};
+function showMTF(){
+  const {L,d}=S.mtf;try{showTrend()}catch{}
+  $('#gl').textContent=d.dir?`${dirTxt(d.dir)} · ${d.conf}%`:'Esperar';$('#gl').className=cls(d.dir);$('#gi').style.left=(50+Math.max(-1,Math.min(1,d.v))*50)+'%';
+  $('#gc').textContent=d.why||(d.dir>0?'Las temporalidades coinciden al alza.':'Las temporalidades coinciden a la baja.');
+  $('#mtf').innerHTML=L.map(x=>`<tr><td>${x.tf}</td><td class="${cls(x.a.trend)}">${x.a.trend>0?'Alcista':x.a.trend<0?'Bajista':'Lateral'}</td><td class="r ${cls(x.a.score>=.15?1:x.a.score<=-.15?-1:0)}">${(x.a.score*100).toFixed(0)}</td><td class="r">${x.a.rsi==null?"—":Math.round(x.a.rsi)}</td><td class="r">${x.a.adx==null?"—":Math.round(x.a.adx)}</td></tr>`).join('');
+  const lv=L[1].a.lv;$('#lvls').textContent=`Resistencias: ${lv.res.map(l=>fmt(l.p)).join(' · ')||'—'}  |  Soportes: ${lv.sup.map(l=>fmt(l.p)).join(' · ')||'—'}`;
+  $('#plan').innerHTML=S.plan?planCard(S.plan,'Plan del sistema'):'';bindPlan('#plan',S.plan)}
+function planCard(p,title){return`<div class="card"><span class="note">${esc(title)}</span><div class="big ${cls(p.dir)}">${p.dir>0?'Compra (largo)':'Venta (corto)'}${p.conf!=null?' · '+esc(p.conf)+'%':''}</div>
+  <div class="kv"><span>Entrada</span><b>${fmt(p.entry)}</b><span>Stop</span><b class="dn">${fmt(p.stop)}</b><span>Objetivo 1</span><b class="up">${fmt(p.tp1)}</b><span>Objetivo 2</span><b class="up">${fmt(p.tp2)}</b><span>Riesgo/beneficio</span><b>1 : ${fmt(Math.abs(p.tp2-p.entry)/Math.abs(p.entry-p.stop))}</b></div>
+  ${p.note?`<p class="note">${esc(p.note)}</p>`:''}<div class="row"><button data-a="draw">Ver en gráfico</button><button data-a="paper">Operar en papel</button><button data-a="alert">Alertas en stop y objetivo</button></div></div>`}
+function bindPlan(sel,p){if(!p)return;const el=$(sel);
+  el.querySelector('[data-a=draw]').onclick=()=>drawPlan(p);
+  el.querySelector('[data-a=paper]').onclick=()=>{fillPaper(p);for(const x of document.querySelectorAll('.tabs button'))if(x.dataset.t==='pp')x.click()};
+  el.querySelector('[data-a=alert]').onclick=()=>{const up=p.dir>0;addAlert(up?'dn':'up',p.stop);addAlert(up?'up':'dn',p.tp1);toast('Alertas creadas en stop y objetivo 1')}}
+function drawPlan(p){for(const l of S.planLines)candles.removePriceLine(l);
+  const L=(price,color,title)=>candles.createPriceLine({price,color,lineWidth:1,lineStyle:2,axisLabelVisible:true,title});
+  S.planLines=[L(p.entry,cv('--mut'),'Entrada'),L(p.stop,cv('--dn'),'Stop'),L(p.tp1,cv('--up'),'Obj 1'),L(p.tp2,cv('--up'),'Obj 2')];toast('Plan dibujado en el gráfico')}
+$('#mtfgo').onclick=runMTF;setInterval(()=>{if(document.visibilityState==='visible'||S.alerts.some(a=>a.type==='sig'))runMTF()},120000);
+
+// ---------- señal de Claude ----------
+function readSignal(text){
+  const m=[...String(text).matchAll(/\{[^{}]*"direccion"[^{}]*\}/g)].pop();if(!m){$('#aisig').innerHTML='<p class="note">No encontré la línea JSON en la respuesta.</p>';return}
+  let j;try{j=JSON.parse(m[0])}catch{$('#aisig').innerHTML='<p class="note">La línea JSON no se pudo leer.</p>';return}
+  const dir=/LARGO/i.test(j.direccion)?1:/CORTO/i.test(j.direccion)?-1:0;
+  if(!dir||!(+j.entrada&&+j.stop&&+j.objetivo1)){$('#aisig').innerHTML=`<div class="card"><span class="note">Señal de Claude</span><div class="big">Esperar</div><p class="note">${esc(j.resumen||'')}</p></div>`;return}
+  const p={dir,entry:+j.entrada,stop:+j.stop,tp1:+j.objetivo1,tp2:+j.objetivo2||+j.objetivo1,conf:Math.round(+j.confianza||0),note:j.resumen||''};
+  if(dir*(p.entry-p.stop)<=0||dir*(p.tp1-p.entry)<=0){$('#aisig').innerHTML='<p class="note">El stop o el objetivo están del lado equivocado de la entrada. No la dibujé: pídale a Claude que la revise.</p>';return}
+  S.aiPlan=p;$('#aisig').innerHTML=planCard(p,'Señal de Claude');bindPlan('#aisig',p);if(!anFromClaude(p,j))drawPlan(p);else toast('Respuesta dibujada. La explicación está en Análisis')}
+$('#parse').onclick=()=>readSignal($('#paste').value);
+
+// ---------- precios de otros pares ----------
+async function prices(){const syms=[...new Set([...S.alerts.map(a=>a.sym),...S.paper.pos.map(p=>p.sym),...Object.keys(AUTO.act)])].filter(x=>x!==S.sym);if(!syms.length)return;
+  const sp=syms.filter(x=>!FUT.has(x));
+  try{if(sp.length){const r=await fetch(`${API}/ticker/price?symbols=${encodeURIComponent(JSON.stringify(sp))}`);for(const t of await r.json()){S.px[t.symbol]=+t.price;onPrice(t.symbol,+t.price)}}}catch{}
+  for(const x of syms.filter(x=>FUT.has(x)))try{const t=await (await fetch(`${FAPI}/ticker/price?symbol=${x}`)).json();S.px[x]=+t.price;onPrice(x,+t.price)}catch{}}
+setInterval(prices,30000);
+function onPrice(sym,px){if(sym===S.sym)anPx(px);pendTouch(sym,px);checkAlerts(sym,px);paperTick(sym,px);autoTick(sym,px)}
+
+// ---------- alertas ----------
+let actx=null;document.addEventListener('pointerdown',()=>{try{actx=actx||new AudioContext()}catch{}},{once:true});
+function beep(){try{if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.setValueAtTime(.2,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.6);o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.6)}catch{}}
+function fire(msg){toast(msg);beep();tgSend(msg);try{if(window.Notification&&Notification.permission==='granted')new Notification('Mesa de trading',{body:msg})}catch{}}
+function addAlert(type,val){if(type!=='sig'&&!(val>0))return;S.alerts.push({id:Date.now()+Math.random(),sym:S.sym,type,val:+val||null});store.set('alerts',S.alerts);showAlerts()}
+function checkAlerts(sym,px){let ch=false;S.alerts=S.alerts.filter(a=>{if(a.sym!==sym||a.type==='sig')return true;
+  if((a.type==='up'&&px>=a.val)||(a.type==='dn'&&px<=a.val)){fire(`${sym} ${a.type==='up'?'subió a':'bajó a'} ${fmt(px)}`);ch=true;return false}return true});
+  if(ch){store.set('alerts',S.alerts);showAlerts()}}
+function showAlerts(){$('#alist').innerHTML=S.alerts.map((a,i)=>`<tr><td>${esc(a.sym)}</td><td>${a.type==='sig'?'Nueva señal':a.type==='up'?'Sube a '+esc(fmt(a.val)):'Baja a '+esc(fmt(a.val))}</td><td class="r"><button data-i="${i}">Borrar</button></td></tr>`).join('')||'<tr><td class="note">Sin alertas</td></tr>';
+  for(const b of document.querySelectorAll('#alist button'))b.onclick=()=>{S.alerts.splice(+b.dataset.i,1);store.set('alerts',S.alerts);showAlerts()}}
+$('#aadd').onclick=()=>{const t=$('#atype').value,v=+$('#aval').value;if(t!=='sig'&&!(v>0)){toast('Escriba un precio');return}addAlert(t,v);$('#aval').value='';toast('Alerta creada')};
+$('#anot').onclick=async()=>{try{const r=await Notification.requestPermission();toast(r==='granted'?'Notificaciones activadas':'El navegador no dio permiso')}catch{toast('Este navegador no permite notificaciones aquí')}};
+showAlerts();
+
+// ---------- operación en papel ----------
+const FEE=.001,P=S.paper;
+const pnl=(p,px)=>p.side*p.qty*(px-p.entry);
+function savePaper(){store.set('paper',P);showPaper()}
+function fillPaper(p){$('#pside').value=String(p.dir);$('#psl').value=+p.stop.toPrecision(6);$('#ptp').value=+p.tp1.toPrecision(6);
+  const risk=Math.abs(p.entry-p.stop)/p.entry;if(risk>0)$('#pamt').value=Math.min(P.cash,Math.round(equity()*.01/risk));}
+function equity(){return P.cash+P.pos.reduce((s,p)=>s+p.amt+pnl(p,S.px[p.sym]||p.entry),0)}
+function openPos(){const px=S.px[S.sym],amt=+$('#pamt').value,side=+$('#pside').value;
+  if(!px){toast('Esperando precio…');return}if(!(amt>0)||amt*(1+FEE)>P.cash){toast('Monto no válido o saldo insuficiente');return}
+  const sl=+$('#psl').value||null,tp=+$('#ptp').value||null;
+  if(sl&&side*(px-sl)<=0){toast('El stop está del lado equivocado');return}if(tp&&side*(tp-px)<=0){toast('El objetivo está del lado equivocado');return}
+  P.cash-=amt*(1+FEE);P.pos.push({id:Date.now(),sym:S.sym,side,qty:amt/px,amt,entry:px,sl,tp,t:Date.now()});savePaper();toast('Operación abierta')}
+function closePos(id,px,why){const i=P.pos.findIndex(p=>p.id===id);if(i<0)return;const p=P.pos[i];px=px||S.px[p.sym]||p.entry;
+  const r=pnl(p,px)-p.qty*px*FEE;P.cash+=p.amt+pnl(p,px)-p.qty*px*FEE;P.pos.splice(i,1);
+  P.hist.unshift({sym:p.sym,side:p.side,entry:p.entry,exit:px,r,pct:r/p.amt,why,t:Date.now()});P.hist=P.hist.slice(0,100);savePaper();
+  if(why!=='manual')fire(`${p.sym}: ${why==='sl'?'stop':'objetivo'} alcanzado (${r>=0?'+':''}${fmt(r)} USDT)`)}
+function paperTick(sym,px){for(const p of [...P.pos])if(p.sym===sym){if(p.sl&&p.side*(px-p.sl)<=0)closePos(p.id,p.sl,'sl');else if(p.tp&&p.side*(px-p.tp)>=0)closePos(p.id,p.tp,'tp')}
+  if(P.pos.length&&!showPaper.t)showPaper.t=setTimeout(()=>{showPaper.t=0;showPaper()},1000)}
+function showPaper(){const eq=equity(),open=P.pos.reduce((s,p)=>s+pnl(p,S.px[p.sym]||p.entry),0),w=P.hist.filter(h=>h.r>0).length;
+  $('#pst').innerHTML=[['Capital',fmt(eq)+' USDT'],['Rendimiento total',pct(eq/10000-1),eq>=10000],['Ganancia abierta',fmt(open),open>=0],['Acierto',P.hist.length?Math.round(w/P.hist.length*100)+'% de '+P.hist.length:'—']]
+    .map(([a,b,g])=>`<div><span>${a}</span><b class="${g===true?'up':g===false?'dn':''}">${esc(b)}</b></div>`).join('');
+  $('#ppos').innerHTML=P.pos.map(p=>{const x=pnl(p,S.px[p.sym]||p.entry);return`<tr><td>${esc(p.sym)} <span class="${cls(p.side)}">${p.side>0?'Largo':'Corto'}</span><br><span class="note">${fmt(p.entry)} · SL ${fmt(p.sl)} · TP ${fmt(p.tp)}</span></td><td class="r ${x>=0?'up':'dn'}">${fmt(x)}<br><span class="note">${pct(x/p.amt)}</span></td><td class="r"><button data-id="${p.id}">Cerrar</button></td></tr>`}).join('')||'<tr><td class="note">Sin operaciones abiertas</td></tr>';
+  for(const b of document.querySelectorAll('#ppos button'))b.onclick=()=>closePos(+b.dataset.id,null,'manual');
+  $('#phist').innerHTML=P.hist.slice(0,15).map(h=>`<tr><td>${esc(h.sym)} ${h.side>0?'Largo':'Corto'}<br><span class="note">${new Date(h.t).toLocaleString('es',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})} · ${h.why==='sl'?'stop':h.why==='tp'?'objetivo':'manual'}</span></td><td class="r ${h.r>=0?'up':'dn'}">${fmt(h.r)}<br><span class="note">${pct(h.pct)}</span></td></tr>`).join('')||'<tr><td class="note">Sin historial</td></tr>'}
+$('#popen').onclick=openPos;
+$('#puse').onclick=()=>{const p=S.aiPlan||S.plan;if(!p){toast('No hay plan activo: la señal dice Esperar');return}fillPaper(p);toast('Plan cargado')};
+$('#preset').onclick=()=>{if($('#preset').dataset.c!=='1'){$('#preset').dataset.c='1';$('#preset').textContent='Toque otra vez para confirmar';setTimeout(()=>{$('#preset').dataset.c='';$('#preset').textContent='Reiniciar cuenta (10.000 USDT)'},3000);return}
+  P.cash=10000;P.pos=[];P.hist=[];$('#preset').dataset.c='';$('#preset').textContent='Reiniciar cuenta (10.000 USDT)';savePaper()};
+showPaper();
+
+
+// ---------- chat con Claude ----------
+const CHAT=[];let busy=false,spent=0,noFB=false;
+$('#key').value=store.get('key','');$('#model').value=store.get('model','claude-opus-5-5');
+$('#key').onchange=()=>store.set('key',$('#key').value.trim());$('#model').onchange=()=>store.set('model',$('#model').value);
+const SYS=`Usted es un trader profesional y analista técnico integrado en "Mesa de trading", una plataforma de gráficos de cripto con datos en vivo de Binance. Responda en español, trato de usted, directo y concreto, en párrafos cortos y sin tablas largas.
+
+Cuando le pidan analizar el gráfico o buscar una entrada:
+- Estudie de arriba hacia abajo: 1D, 4h, 1h y 15m. Use obtener_analisis si no tiene los datos y obtener_velas si necesita más detalle de alguna temporalidad. Si viene una imagen del gráfico, úsela.
+- Solo proponga operar si hay confluencia entre temporalidades y una relación riesgo/beneficio de al menos 1,5. Si no la hay, diga claramente que espere y qué nivel o condición esperaría.
+- Use niveles reales: soportes, resistencias, ATR, medias, nube de Ichimoku.
+- Cuando proponga una operación, llame siempre a dibujar_plan para que quede dibujada en el gráfico.
+- Termine con la gestión del riesgo: dónde va el stop, cuánto arriesgar (1% de la cuenta) y qué invalidaría la idea.
+
+Nunca prometa ganancias ni dé certezas. Puede crear alertas con crear_alerta y cambiar el par o la temporalidad con cambiar_grafico cuando se lo pidan.`;
+const TOOLS=[
+ {name:'obtener_analisis',description:'Devuelve el análisis técnico actual del par en 15m, 1h, 4h y 1D: tendencia, 23 indicadores, soportes, resistencias, señal del sistema y últimas velas.',input_schema:{type:'object',properties:{}}},
+ {name:'obtener_velas',description:'Devuelve velas OHLCV recientes de una temporalidad del par actual, de la más antigua a la más nueva.',input_schema:{type:'object',properties:{temporalidad:{type:'string',enum:['1m','5m','15m','30m','1h','4h','1d','1w']},cantidad:{type:'integer',minimum:10,maximum:300}},required:['temporalidad']}},
+ {name:'dibujar_plan',description:'Dibuja en el gráfico una operación propuesta (entrada, stop y objetivos) y la muestra al usuario con botones para operarla en papel o crear alertas.',input_schema:{type:'object',properties:{direccion:{type:'string',enum:['LARGO','CORTO']},entrada:{type:'number'},stop:{type:'number'},objetivo1:{type:'number'},objetivo2:{type:'number'},confianza:{type:'integer',minimum:0,maximum:100},resumen:{type:'string',description:'Una frase con la idea de la operación'}},required:['direccion','entrada','stop','objetivo1','confianza','resumen']}},
+ {name:'crear_alerta',description:'Crea una alerta de precio para el par actual.',input_schema:{type:'object',properties:{tipo:{type:'string',enum:['sube','baja']},precio:{type:'number'}},required:['tipo','precio']}},
+ {name:'cambiar_grafico',description:'Cambia el par y/o la temporalidad del gráfico y recalcula todo.',input_schema:{type:'object',properties:{par:{type:'string',description:'Par de Binance, por ejemplo ETHUSDT'},temporalidad:{type:'string',enum:['1m','5m','15m','30m','1h','4h','1d','1w']}}}}];
+const md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#+\s*(.+)$/gm,'<b>$1</b>');
+function addMsg(who,text,html){const d=document.createElement('div');d.className='msg '+who;if(html)d.innerHTML=html;else if(who==='cl')d.innerHTML=md(text);else d.textContent=text;$('#chat').appendChild(d);$('#chat').scrollTop=1e9;return d}
+const marketText=()=>report().split('\n\nPREGUNTA:')[0];
+async function runTool(name,x){
+  if(name==='obtener_analisis')return marketText();
+  if(name==='obtener_velas'){const tf=x.temporalidad,n=Math.min(300,Math.max(10,x.cantidad||100));
+    const r=await fetch(`${KL(S.sym)}&interval=${tf}&limit=${n+1}`);if(!r.ok)throw new Error('Binance '+r.status);
+    return `${S.sym} ${tf}, hora local (fecha abre/máx/mín/cierre/volumen):\n`+(await r.json()).map(toBar).map(c=>`${when(c.time)} ${c.open}/${c.high}/${c.low}/${c.close}/${Math.round(c.volume)}`).join('\n')}
+  if(name==='dibujar_plan'){const dir=x.direccion==='CORTO'?-1:1,p={dir,entry:+x.entrada,stop:+x.stop,tp1:+x.objetivo1,tp2:+x.objetivo2||+x.objetivo1,conf:Math.round(+x.confianza||0),note:x.resumen||''};
+    if(dir*(p.entry-p.stop)<=0||dir*(p.tp1-p.entry)<=0)throw new Error('El stop o el objetivo están del lado equivocado de la entrada.');
+    S.aiPlan=p;drawPlan(p);const id='pl'+Date.now();addMsg('cl','',`<div id="${id}">${planCard(p,'Operación propuesta por Claude')}</div>`);bindPlan('#'+id,p);return 'Plan dibujado en el gráfico y mostrado al usuario.'}
+  if(name==='crear_alerta'){addAlert(x.tipo==='sube'?'up':'dn',+x.precio);addMsg('nt',`Alerta creada: ${S.sym} ${x.tipo==='sube'?'sube a':'baja a'} ${fmt(+x.precio)}`);return 'Alerta creada.'}
+  if(name==='cambiar_grafico'){if(x.par)S.sym=String(x.par).toUpperCase().replace(/[^A-Z0-9]/g,'');if(x.temporalidad&&TF.includes(x.temporalidad))S.tf=x.temporalidad;store.set('tf',S.tf);
+    await load();await runMTF();addMsg('nt',`Gráfico cambiado a ${S.sym} ${S.tf}`);return `Listo. Ahora el gráfico muestra ${S.sym} en ${S.tf}. Precio ${fmt(S.px[S.sym])}.`}
+  throw new Error('Herramienta desconocida')}
+async function claude(){
+  const key=$('#key').value.trim(),model=$('#model').value;
+  for(let k=0;k<10;k++){
+    const h={'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body={model,max_tokens:16000,system:SYS,tools:TOOLS,messages:CHAT,output_config:{effort:'high'}};
+    if(!noFB){h['anthropic-beta']='server-side-fallback-2026-07-01';body.fallbacks='default'}
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:h,body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(r.status===400&&!noFB&&/fallback|beta/i.test(JSON.stringify(j))){noFB=true;k--;continue}
+    if(!r.ok)throw new Error(r.status===401?'La clave de API no es válida.':(j.error&&j.error.message)||('error '+r.status));
+    const u=j.usage||{},pr=model.includes('opus')?[4,20]:[2,10];spent+=((u.input_tokens||0)*pr[0]+(u.output_tokens||0)*pr[1])/1e6;$('#cost').textContent=`Gasto de esta conversación: ~$${spent.toFixed(3)}`;
+    CHAT.push({role:'assistant',content:j.content});
+    const text=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();if(text)addMsg('cl',text);
+    if(j.stop_reason==='refusal'){addMsg('nt','Claude no pudo responder esta pregunta.');return}
+    if(j.stop_reason==='max_tokens'){addMsg('nt','La respuesta se cortó por largo.');return}
+    if(j.stop_reason!=='tool_use')return;
+    const res=[];
+    for(const b of j.content.filter(b=>b.type==='tool_use')){const n=addMsg('nt',({obtener_analisis:'Revisando las 4 temporalidades…',obtener_velas:`Revisando velas de ${b.input&&b.input.temporalidad}…`,dibujar_plan:'Dibujando la operación…',crear_alerta:'Creando alerta…',cambiar_grafico:'Cambiando el gráfico…'})[b.name]||'Trabajando…');
+      try{res.push({type:'tool_result',tool_use_id:b.id,content:String(await runTool(b.name,b.input||{}))})}catch(e){res.push({type:'tool_result',tool_use_id:b.id,content:'Error: '+e.message,is_error:true})}}
+    CHAT.push({role:'user',content:res})}}
+async function ask(text,full){
+  if(busy||!text)return;if(!S.R){toast('Esperando datos…');return}
+  if(!$('#key').value.trim()){$('#cfg').open=true;toast('Este chat necesita clave de API. Use los pasos 1 y 2 de arriba, que son gratis');return}
+  busy=true;$('#send').disabled=$('#quick').disabled=true;addMsg('me',text);
+  const d=S.mtf&&S.mtf.d,head=`[Gráfico: ${S.sym} ${S.tf}. Precio ${fmt(S.px[S.sym])}. Señal del sistema: ${d?(d.dir>0?'LARGO':d.dir<0?'CORTO':'ESPERAR')+' '+(d.v*100).toFixed(0)+'/100':'calculando'}. Hora ${new Date().toLocaleString('es')}]`;
+  const content=[{type:'text',text:head+(full?'\n\n'+marketText():'')+'\n\n'+text}];
+  if($('#img').checked){try{const c=main.takeScreenshot();content.unshift({type:'image',source:{type:'base64',media_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}})}catch{}}
+  CHAT.push({role:'user',content});const wait=addMsg('nt','Claude está analizando…');
+  try{await claude()}catch(e){addMsg('nt','Error: '+e.message);while(CHAT.length&&CHAT[CHAT.length-1].role==='user')CHAT.pop()}
+  wait.remove();busy=false;$('#send').disabled=$('#quick').disabled=false}
+$('#send').onclick=()=>{const t=$('#msgin').value.trim();$('#msgin').value='';ask(t,CHAT.length===0)};
+$('#msgin').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}};
+$('#quick').onclick=()=>ask('Analice el gráfico en todas las temporalidades y dígame si hay una buena entrada ahora. Si la hay, dibújela.',true);
+$('#clear').onclick=()=>{CHAT.length=0;spent=0;$('#cost').textContent='';$('#chat').innerHTML='';addMsg('cl','Conversación nueva. ¿Qué quiere analizar?')};
+
+// ---------- Telegram y pre-avisos ----------
+const TG=store.get('tg',{token:'',chat:'',pre:true,last:{}});
+$('#tgtok').value=TG.token;$('#tgchat').value=TG.chat;$('#tgpre').checked=TG.pre;
+const tgSave=()=>{TG.token=$('#tgtok').value.trim();TG.chat=$('#tgchat').value.trim();TG.pre=$('#tgpre').checked;store.set('tg',TG);tgShow()};
+const tgShow=()=>{$('#tgst').textContent=TG.token&&TG.chat?'Conectado. Los avisos llegan a su Telegram.':'Sin conectar. Siga la guía: cree un bot con @BotFather, pegue el token, envíele /start a su bot y toque Conectar.'};
+for(const id of ['#tgtok','#tgchat','#tgpre'])$(id).onchange=tgSave;tgShow();
+async function tgSend(text){if(!TG.token||!TG.chat)return false;
+  try{const r=await fetch(`https://api.telegram.org/bot${encodeURIComponent(TG.token)}/sendMessage`,{method:'POST',body:new URLSearchParams({chat_id:TG.chat,text:'Mesa de trading\n'+text})});return r.ok}catch{return false}}
+$('#tgcon').onclick=async()=>{tgSave();if(!TG.token){toast('Pegue primero el token del bot');return}
+  try{const r=await fetch(`https://api.telegram.org/bot${encodeURIComponent(TG.token)}/getUpdates`);const j=await r.json();
+    if(!j.ok){toast('El token no es válido');return}
+    const m=(j.result||[]).map(u=>u.message||u.channel_post).filter(Boolean).pop();
+    if(!m){toast('Envíele /start a su bot en Telegram y vuelva a tocar Conectar');return}
+    $('#tgchat').value=String(m.chat.id);tgSave();await tgSend('Conectado. Aquí le llegarán los avisos.');toast('Telegram conectado')}
+  catch{toast('No se pudo contactar a Telegram. Escriba el ID del chat a mano.')}};
+$('#tgtest').onclick=async()=>{tgSave();toast(await tgSend('Mensaje de prueba.')?'Prueba enviada':'No se pudo enviar. Revise el token y el ID del chat')};
+function preText(sym,c){const L=c.dir>0,f=fmt;
+  return `Pre-aviso ${sym}: posible ${L?'LARGO':'CORTO'} en formación. 1D y 4h van ${L?'al alza':'a la baja'}; ${c.ext?`pero el precio está muy ${L?'estirado arriba':'estirado abajo'} para entrar ahora`:'1h y 15m todavía no confirman'}.
+Escenario esperado: que el precio ${L?'retroceda':'rebote'} hacia ${f(c.zone)} (${c.zone===c.e21?'EMA 21 de 1h':`${L?'soporte':'resistencia'} de 1h; EMA 21 en ${f(c.e21)}`}) y desde ahí ${L?'vuelva a subir':'vuelva a caer'}${c.brk?`, o que ${L?'rompa y cierre arriba de':'rompa y cierre debajo de'} ${f(c.brk)}`:''}.
+Entrada posible: ${f(c.zone)} · Stop: ${f(c.stop)} · Objetivo: ${f(c.tp)}.
+Precio actual: ${f(c.px)}. Le aviso si se confirma.`}
+function preCheck(){const {sym,L,d}=S.mtf;let c=scenario(L,d);if(c&&(trendOf(L[0].a).raw!==c.dir||trendOf(L[1].a).raw!==c.dir))c=null;S.pre=c;
+  $('#prebox').innerHTML=c?`<div class="card"><span class="note">Pre-aviso: posible entrada en formación</span><div class="big ${cls(c.dir)}">${c.dir>0?'Largo':'Corto'} si ${c.dir>0?'retrocede a':'rebota a'} ${fmt(c.zone)}</div><p class="note" style="white-space:pre-wrap">${esc(preText(sym,c).split('\n').slice(1).join('\n'))}</p><div class="row"><button id="predraw">Ver en gráfico</button><button id="prealert">Alerta en la zona</button></div></div>`:'';
+  if(!c)return;
+  $('#predraw').onclick=()=>drawPlan({dir:c.dir,entry:c.zone,stop:c.stop,tp1:c.tp,tp2:c.tp});
+  $('#prealert').onclick=()=>{addAlert(c.dir>0?'dn':'up',c.zone);toast('Alerta creada en la zona de entrada')};
+  const k=sym+c.dir;if(TG.pre&&TG.token&&TG.chat&&Date.now()-(TG.last[k]||0)>4*3600e3){TG.last[k]=Date.now();store.set('tg',TG);toast('Pre-aviso: posible entrada en formación');tgSend(preText(sym,c))}}
+
+// ---------- entradas automáticas ----------
+var LAB;function MODE(){return LAB_MODES[LAB&&LAB.mode]||LAB_MODES.corto}
+const AUTO=store.get('autoT',{on:true,act:{},log:[]});
+$('#auto').checked=AUTO.on;$('#auto').onchange=()=>{AUTO.on=$('#auto').checked;saveAuto()};
+function saveAuto(){store.set('autoT',AUTO);showAuto();refreshMarkers()}
+function barAt(ms){const t=ms/1000+OFF;let lo=0,hi=S.B.length-1;if(!S.B.length||t<S.B[0].time)return null;while(lo<hi){const m=(lo+hi+1)>>1;if(S.B[m].time<=t)lo=m;else hi=m-1}return S.B[lo].time}
+function refreshMarkers(){const mk=[...(S.btMk||[])];
+  for(const x of AUTO.log.filter(x=>x.sym===S.sym)){const a=barAt(x.t0),b=barAt(x.t1);
+    if(a)mk.push({time:a,position:x.dir>0?'belowBar':'aboveBar',color:x.dir>0?cv('--up'):cv('--dn'),shape:x.dir>0?'arrowUp':'arrowDown',text:x.dir>0?'Compra':'Venta'});
+    if(b)mk.push({time:b,position:'aboveBar',color:x.R>0?cv('--up'):cv('--dn'),shape:'circle',text:'Cierre '+(x.R>0?'+':'')+x.R.toFixed(1)+'R'})}
+  const a=AUTO.act[S.sym];if(a){const t=barAt(a.t0);if(t)mk.push({time:t,position:a.dir>0?'belowBar':'aboveBar',color:a.dir>0?cv('--up'):cv('--dn'),shape:a.dir>0?'arrowUp':'arrowDown',text:a.dir>0?'Compra abierta':'Venta abierta'})}
+  try{candles.setMarkers(mk.sort((x,y)=>x.time-y.time))}catch{}}
+function openAuto(g){const {sym}=g;if(!AUTO.on||AUTO.act[sym])return false;
+  AUTO.act[sym]={sym,dir:g.d,entry:g.entry,stop:g.stop,tp1:g.tp,tp2:g.tp,strat:g.key,maxMs:g.maxMs,t0:Date.now()};saveAuto();
+  if(sym===S.sym)drawPlan({dir:g.d,entry:g.entry,stop:g.stop,tp1:g.tp,tp2:g.tp});return true}
+function autoTick(sym,px){const a=AUTO.act[sym];if(!a)return;let exit=null,why='';if(!a.risk)a.risk=Math.abs(a.entry-a.stop);
+  if(!a.half&&a.dir*(px-(a.entry+a.dir*a.risk))>=0){a.half=1;a.stop=a.entry;saveAuto();fire(`${nameOf(sym)}: llegó a 1R. Cierre la MITAD de la posición (+0,5R asegurado) y mueva el stop a la entrada (${fmt(a.entry)}). Desde aquí ya no puede perder.`)}
+  if(a.dir*(px-a.stop)<=0){exit=a.stop;why='stop'}else if(a.dir*(px-a.tp1)>=0){exit=a.tp1;why='objetivo'}else if(Date.now()-a.t0>(a.maxMs||48*3600e3)){exit=px;why='tiempo'}
+  if(exit==null)return;const rr=a.dir*(exit-a.entry)/a.risk,R=a.half?.5+.5*rr:rr;if(a.half&&why==='stop')why='stop en la entrada';
+  AUTO.log.unshift({...a,exit,why,R,t1:Date.now()});AUTO.log=AUTO.log.slice(0,200);delete AUTO.act[sym];saveAuto();
+  fire(`${sym}: entrada automática cerrada por ${why} (${R>0?'+':''}${R.toFixed(1)}R)`)}
+function showAuto(){const a=AUTO.act[S.sym],L=AUTO.log,w=L.filter(x=>x.R>0).length,tot=L.reduce((s,x)=>s+x.R,0),px=S.px[S.sym];
+  let h='';
+  if(a){const r=px?a.dir*(px-a.entry)/Math.abs(a.entry-a.stop):0;h+=`<div class="card"><span class="note">Entrada automática activa · ${esc(when(a.t0/1000+OFF))}${a.strat&&LAB_STRATS[a.strat]?' · '+esc(LAB_STRATS[a.strat].name):''}</span><div class="big ${cls(a.dir)}">${a.dir>0?'Compra (sube)':'Venta (baja)'} en ${fmt(a.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(a.stop)}</b><span>Objetivo</span><b class="up">${fmt(a.tp1)}</b><span>Va</span><b class="${r>=0?'up':'dn'}">${(r>=0?'+':'')+r.toFixed(2)}R</b></div></div>`}
+  else if(AUTO.on)h+=`<p class="note">Sin entrada activa en ${esc(S.sym)}. Se abre una cuando una estrategia ganadora del laboratorio da entrada a favor de ${esc(MODE().hn[0])} y ${esc(MODE().hn[1])}.</p>`;
+  if(L.length)h+=`<div class="stats"><div><span>Entradas cerradas</span><b>${L.length}</b></div><div><span>Acierto</span><b>${Math.round(w/L.length*100)}%</b></div><div><span>Resultado total</span><b class="${tot>=0?'up':'dn'}">${(tot>=0?'+':'')+tot.toFixed(1)}R</b></div><div><span>Por entrada</span><b>${(tot/L.length).toFixed(2)}R</b></div></div>
+    <details><summary>Historial de entradas automáticas</summary><table><tbody>${L.slice(0,30).map(x=>`<tr><td>${esc(x.sym)} ${x.dir>0?'Largo':'Corto'}${x.strat&&LAB_STRATS[x.strat]?' · '+esc(LAB_STRATS[x.strat].name):''}<br><span class="note">${esc(when(x.t0/1000+OFF))} · ${esc(x.why)}</span></td><td class="r">${fmt(x.entry)} → ${fmt(x.exit)}</td><td class="r ${x.R>0?'up':'dn'}">${(x.R>0?'+':'')+x.R.toFixed(1)}R</td></tr>`).join('')}</tbody></table><button id="autoclr">Borrar historial</button></details>
+    <p class="note">R = veces lo arriesgado. +1,5R es una ganancia de 1,5 veces el riesgo; −1R es tocar el stop.</p>`;
+  $('#autobox').innerHTML=h;const c=$('#autoclr');if(c)c.onclick=()=>{AUTO.log=[];saveAuto()}}
+setInterval(showAuto,15000);showAuto();
+
+// ---------- análisis gratis con la app de Claude ----------
+$('#share').onclick=async()=>{
+  if(!S.R){toast('Esperando datos…');return}if(!S.mtf)toast('Aún calculo las temporalidades; se envía lo que hay');
+  const txt=report();try{await navigator.clipboard.writeText(txt)}catch{}
+  let file=null;try{const c=main.takeScreenshot();const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(blob)file=new File([blob],`${S.sym}-${S.tf}.png`,{type:'image/png'})}catch{}
+  try{
+    if(file&&navigator.canShare&&navigator.canShare({files:[file],text:txt})){await navigator.share({files:[file],text:txt});return}
+    if(navigator.share){await navigator.share({text:txt});return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  toast('Texto copiado. Péguelo en Claude.');const a=document.createElement('a');a.href='https://claude.ai/new';a.target='_blank';a.rel='noopener';a.click()};
+$('#pastebtn').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{}
+  if(!t||!/direccion/.test(t)){$('#paste').closest('details').open=true;$('#paste').focus();toast('No encontré la respuesta copiada: péguela en el cuadro');return}
+  $('#paste').value=t;readSignal(t);$('#aisig').scrollIntoView({behavior:'smooth',block:'nearest'})};
+// ---------- laboratorio y vigilancia en vivo ----------
+const LAB_PAIRS=['BTCUSDT','XAUUSDT'];const pairName=s=>s==='XAUUSDT'?'Oro (XAUUSD)':s.replace('USDT','');
+var LAB=Object.assign({t:0,rows:null,comb:null,act:{supertrend:true,macd:true},tp:1.5,months:6},store.get('lab',{}));
+if(LAB.v===11||LAB.v===12){LAB.v=13;LAB.rows=null;LAB.comb=null;LAB.t=0;LAB.act={supertrend:true,macd:true,gancho:true}}if(LAB.v!==13){if(LAB.v!==9){LAB.rows=null;LAB.comb=null;LAB.t=0;LAB.act={supertrend:true,macd:true}}if(LAB.mode!=='corto'){LAB.rows=null;LAB.comb=null;LAB.t=0}LAB.v=13;LAB.mode='corto';LAB.months=3;LAB.act={supertrend:true,macd:true,gancho:true}}if(LAB.v===13){LAB.v=14;LAB.rows=null;LAB.comb=null;LAB.byPair=null;LAB.t=0;LAB.act={estocastico:true,psar:true}}if(LAB.v===14){LAB.v=15;LAB.rows=null;LAB.comb=null;LAB.byPair=null;LAB.t=0;LAB.act={estocastico:true,mfi:true,psar:true}}if(!LAB.fee)LAB.fee=0.1;if(LAB.gold!==2){LAB.gold=2;LAB.rows=null;LAB.comb=null;LAB.t=0}
+
+const labOpt=()=>({tp:+LAB.tp,fee:LAB.fee/100,adx:20,conf:true,maxFeeR:.1,vol:.3,part:.5}),actKeys=()=>Object.keys(LAB_STRATS).filter(k=>LAB.act[k]);
+$('#labmode').innerHTML=Object.entries(LAB_MODES).map(([k,m])=>`<option value="${k}">${esc(m.name)}</option>`).join('');
+$('#labmode').value=LAB.mode;$('#labm').value=String(LAB.months);$('#labtp').value=String(LAB.tp);$('#labfee').value=String(LAB.fee);
+$('#labmode').onchange=()=>{$('#labm').value=$('#labmode').value==='micro'?'1':$('#labmode').value==='corto'?'3':'6'};
+const closedBars=(B,sec)=>{while(B.length&&B[B.length-1].time-OFF+sec>Date.now()/1000)B.pop();return B};
+async function hist1h(sym,bars,prog){let all=[],end='';const M=MODE();
+  while(all.length<bars){const r=await fetch(`${KL(sym)}&interval=${M.tf}&limit=1000${end}`);if(!r.ok)throw new Error('Binance respondió '+r.status);
+    const d=await r.json();all=d.concat(all);prog(all.length);if(d.length<1000)break;end='&endTime='+(d[0][0]-1)}
+  const m=new Map();for(const k of all)m.set(k[0],k);return closedBars([...m.values()].sort((a,b)=>a[0]-b[0]).map(toBar),M.s)}
+let labBusy=false;
+async function runLab(){if(labBusy)return;labBusy=true;$('#labgo').disabled=true;
+  LAB.skip=[];LAB.mode=$('#labmode').value;LAB.months=+$('#labm').value;LAB.tp=+$('#labtp').value;LAB.fee=+$('#labfee').value;const M=MODE();
+  const keys=Object.keys(LAB_STRATS),o=labOpt(),bars=Math.round(LAB.months*30.4*86400/M.s),all={},P=[];for(const k of keys)all[k]=[];
+  try{
+    for(const [j,sym] of LAB_PAIRS.entries()){
+      let B;try{B=await hist1h(sym,bars,n=>$('#labst').textContent=`Descargando ${pairName(sym)} (${j+1} de ${LAB_PAIRS.length}): ${n} velas…`)}catch(e){LAB.skip=(LAB.skip||[]).concat(pairName(sym));continue}
+      if(B.length<300)continue;
+      $('#labst').textContent=`Probando estrategias en ${sym} (${j+1} de ${LAB_PAIRS.length})…`;await new Promise(r=>setTimeout(r,30));
+      const ctx=labCtx(B,OFF,M);ctx.sym=sym;const mid=B[Math.floor(B.length/2)].time;P.push({sym,B,ctx,mid});
+      for(const k of keys)for(const t of labRun(B,ctx,k,o))all[k].push({...t,h:t.t<mid?0:1})}
+    LAB.rows=keys.map(k=>{const T=all[k],s=labStats(T),a=labStats(T.filter(t=>!t.h)),b=labStats(T.filter(t=>t.h));return{k,s,a,b,ok:s.n>=12&&s.exp>0&&a.exp>0&&b.exp>0}});
+    labComb(P);LAB.t=Date.now();LAB.from=P[0].B[0].time;store.set('lab',LAB);
+    $('#labst').textContent='Listo: '+new Date().toLocaleString('es',{dateStyle:'short',timeStyle:'short'})+(LAB.skip.length?' · no se pudo descargar: '+LAB.skip.join(', '):'');scan(true);
+  }catch(e){$('#labst').textContent='No se pudo completar la prueba: '+e.message}
+  labBusy=false;$('#labgo').disabled=false;showLab();showScan()}
+function labComb(P){const k=actKeys();if(!k.length){LAB.comb=null;return}const T=[];LAB.byPair=[];for(const p of P){const t=labRun(p.B,p.ctx,k,labOpt());T.push(...t);LAB.byPair.push({sym:p.sym,s:labStats(t)})}LAB.comb=labStats(T)}
+const rTxt=x=>(x>=0?'+':'')+x.toFixed(2)+'R';
+function showLab(){if(!LAB.rows){$('#labres').innerHTML='<p class="note">Aún no se ha probado. Toque el botón (tarda menos de un minuto).</p>';return}
+  const c=LAB.comb;
+  $('#labres').innerHTML=`<table><thead><tr><th>Estrategia</th><th class="r">Ops</th><th class="r">Acierto</th><th class="r">Por op.</th><th class="r">1ª / 2ª mitad</th><th class="r">Activa</th></tr></thead><tbody>${LAB.rows.map(r=>`<tr><td>${esc(LAB_STRATS[r.k].name)}</td><td class="r">${r.s.n}</td><td class="r">${(r.s.win*100).toFixed(0)}%</td><td class="r ${r.s.exp>0?'up':'dn'}">${rTxt(r.s.exp)}</td><td class="r"><span class="${r.a.exp>0?'up':'dn'}">${rTxt(r.a.exp)}</span> / <span class="${r.b.exp>0?'up':'dn'}">${rTxt(r.b.exp)}</span></td><td class="r"><input type="checkbox" data-k="${r.k}" ${LAB.act[r.k]?'checked':''} aria-label="Activa"></td></tr>`).join('')}</tbody></table>
+  ${c?`<div class="stats"><div><span>Ganadoras juntas: operaciones</span><b>${c.n}</b></div><div><span>Acierto</span><b>${(c.win*100).toFixed(0)}%</b></div><div><span>Por operación</span><b class="${c.exp>0?'up':'dn'}">${rTxt(c.exp)}</b></div><div><span>Total</span><b class="${c.sum>0?'up':'dn'}">${rTxt(c.sum)}</b></div><div><span>Peor racha</span><b class="dn">-${c.dd.toFixed(1)}R</b></div><div><span>Factor de beneficio</span><b>${c.pf.toFixed(2)}</b></div></div>${LAB.byPair&&LAB.byPair.length?`<table><thead><tr><th>Par</th><th class="r">Ops</th><th class="r">Acierto</th><th class="r">Por op.</th></tr></thead><tbody>${LAB.byPair.map(x=>`<tr><td>${esc(pairName(x.sym))}</td><td class="r">${x.s.n}</td><td class="r">${(x.s.win*100).toFixed(0)}%</td><td class="r ${x.s.exp>0?'up':'dn'}">${rTxt(x.s.exp)}</td></tr>`).join('')}</tbody></table>`:''}`:'<p class="note"><b>Ninguna estrategia ganó en las dos mitades.</b> El sistema no abrirá entradas hasta que alguna gane: no operar también protege su dinero.</p>'}
+  <p class="note"><b>Cómo leerlo.</b> "Por op." es lo que gana o pierde en promedio cada operación, en veces lo arriesgado (R). Si arriesga 10 dólares por operación, +0,20R es ganar 2 dólares en promedio por operación. Perder operaciones es normal, incluso con una estrategia ganadora: con objetivo de ${String(LAB.tp).replace('.',',')} veces el riesgo basta acertar más o menos ${Math.round(100/(1+ +LAB.tp)+5)}% para ganar. Lo que importa es el promedio después de muchas operaciones, nunca una sola.</p>
+  ${LAB.mode==='micro'?`<p class="note"><b>Sobre las velas de 5 minutos.</b> Lo probé con 8 meses de velas reales de BTC, ETH y SOL (junio 2025 a enero 2026): ninguna estrategia ganó en 5m, ni siquiera sin comisión. En 5m el movimiento es casi todo ruido. Por eso el modo recomendado es entrada en 15m con respaldo de 1h y 4h.</p>`:''}
+  <p class="note">Las activas se eligieron con 5 años de BTC y 2 de oro (diseño, validación y prueba final separados); esta prueba de pocos meses es solo para ver cómo van ahora y ya no cambia cuáles quedan activas, porque con pocos meses la suerte pesa mucho. Puede marcar o desmarcar a mano. Resultados pasados no garantizan los futuros; arriesgue poco por operación (1% de la cuenta).</p>`;
+  for(const x of document.querySelectorAll('#labres input[data-k]'))x.onchange=()=>{if(x.checked)LAB.act[x.dataset.k]=true;else delete LAB.act[x.dataset.k];LAB.comb=null;LAB.byPair=null;store.set('lab',LAB);showLab();showScan();if(x.checked)scan()}}
+$('#labgo').onclick=runLab;
+const SCAN={slot:-1,busy:false,seen:store.get('scanSeen',{}),log:store.get('scanLog',[])};
+async function scan(force){if(SCAN.busy)return;const keys=actKeys();const M=MODE();SCAN.slot=Math.floor(Date.now()/(M.s*1000));SCAN.busy=true;
+  for(const sym of LAB_PAIRS){try{
+    const r=await fetch(`${KL(sym)}&interval=${M.tf}&limit=1000`);if(!r.ok)continue;
+    const B=closedBars((await r.json()).map(toBar),M.s);if(B.length<300)continue;const ctx=labCtx(B,OFF,M),i=B.length-1;ctx.sym=sym;try{pullCheck(sym,B,ctx)}catch{}const g=labSignal(B,ctx,keys,{...labOpt(),live:true},i);
+    if(!g)continue;const id=sym+'|'+B[i].time;if(SCAN.seen[id])continue;SCAN.seen[id]=Date.now();
+    const px=S.px[sym]||B[i].close;if(g.d*(px-g.stop)<=0)continue;const risk=Math.abs(px-g.stop),tp=px+g.d*LAB.tp*risk;
+    const e={sym,d:g.d,key:g.key,entry:px,stop:g.stop,tp,adx:g.adx,t:Date.now(),tf:M.tf,maxMs:48*M.s*1000,ok:g.ok,ck:g.ck.map(c=>({n:c.n,ok:c.ok,t:c.t}))};SCAN.log.unshift(e);SCAN.log=SCAN.log.slice(0,30);
+    if(!g.ok)continue;
+    if(!fundOK()){e.ok=false;e.ck.push({n:'Cuenta de fondeo',ok:false,t:'No queda margen de pérdida para otra operación'});continue}
+    const opened=openAuto(e);
+    fire(`${nameOf(sym)}: ${g.d>0?'COMPRA (sube)':'VENTA (baja)'} · velas de ${M.tf}\nEntrada ${fmt(px)} · Stop ${fmt(g.stop)} · Objetivo ${fmt(tp)} (${String(LAB.tp).replace('.',',')} veces el riesgo)\n${sizeTxt(sym,px,g.stop)}\nGestión: al llegar a ${fmt(px+g.d*risk)} (1R) cierre la mitad y mueva el stop a la entrada.\n`+e.ck.map(c=>`✔ ${c.n}: ${c.t}`).join('\n')+(opened?'\nEntrada automática abierta.':''));
+  }catch{}}
+  const old=Date.now()-5*86400e3;for(const k in SCAN.seen)if(SCAN.seen[k]<old)delete SCAN.seen[k];store.set('scanSeen',SCAN.seen);store.set('scanLog',SCAN.log);
+  SCAN.busy=false;SCAN.at=Date.now();showScan()}
+// ---------- aviso de retroceso en microtendencia de 15m ----------
+const PULL=Object.assign({on:true,last:{},log:[]},store.get('pull',{}));
+$('#pullon').checked=PULL.on;$('#pullon').onchange=()=>{PULL.on=$('#pullon').checked;store.set('pull',PULL)};
+function pullCheck(sym,B,ctx){if(!PULL.on)return;const R=ctx.R,i=B.length-1,a=R.atr[i],e21=R.ema21[i],e50=R.ema50[i],adx=R.adx[i],px=B[i].close;if(!a||e50==null)return;
+  const d=e21>e50&&px>e50?1:e21<e50&&px<e50?-1:0;if(!d||adx<25)return;
+  const H=htfPrep(resample(B,3600,OFF));let h=H.B.length-1;while(h>=0&&H.B[h].time+3600>B[i].time+900)h--;if(h<0||H.e50[h]==null)return;
+  const d1=H.c[h]>H.e50[h]&&H.e21[h]>H.e50[h]?1:H.c[h]<H.e50[h]&&H.e21[h]<H.e50[h]?-1:0;if(d1!==d)return;
+  const k=sym+d,st=PULL.last[k]||{armed:true};
+  if(d*(px-e21)>1.2*a){st.armed=true;PULL.last[k]=st;return}  // el precio se alejó: el próximo retroceso vuelve a avisar
+  const touch=d>0?B[i].low<=e21+.3*a:B[i].high>=e21-.3*a;if(!touch||!st.armed)return;
+  const w=B.slice(i-30,i+1),ext=d>0?Math.max(...w.map(b=>b.high)):Math.min(...w.map(b=>b.low)),base=d>0?Math.min(...B.slice(i-60,i-10).map(b=>b.low)):Math.max(...B.slice(i-60,i-10).map(b=>b.high));
+  const depth=Math.abs(ext-base)>0?Math.round(Math.abs(ext-px)/Math.abs(ext-base)*100):0,size=depth<38?'pequeño':depth<62?'mediano':'profundo';
+  st.armed=false;st.t=Date.now();PULL.last[k]=st;const up=d>0;
+  const e={sym,d,px,e21,e50,depth,size,adx,t:Date.now()};PULL.log.unshift(e);PULL.log=PULL.log.slice(0,20);store.set('pull',PULL);
+  fire(`${nameOf(sym)}: RETROCESO ${size} en microtendencia ${up?'ALCISTA':'BAJISTA'} de 15m\nEl precio (${fmt(px)}) volvió a la zona de la EMA 21 (${fmt(e21)}). Retrocedió ${depth}% del último impulso. 15m y 1h siguen ${up?'al alza':'a la baja'} (ADX ${Math.round(adx)}).\nTodavía NO es entrada: espere una vela de 15m que cierre ${up?'verde y arriba':'roja y abajo'} de la anterior.\nSi una vela de 15m cierra ${up?'debajo':'encima'} de la EMA 50 (${fmt(e50)}), el retroceso pasa a ser cambio de tendencia: no entrar.`)}
+// ---------- cuenta de fondeo ----------
+const FUND=Object.assign({size:5000,dd:3,pl:-70,risk:10},store.get('fund',{}));
+for(const [id,k] of [['fsize','size'],['fdd','dd'],['fpl','pl'],['frisk','risk']]){$('#'+id).value=FUND[k];$('#'+id).oninput=()=>{FUND[k]=+$('#'+id).value||0;store.set('fund',FUND);showFund()}}
+const fundRoom=()=>FUND.size*FUND.dd/100+Math.min(0,FUND.pl),fundOK=()=>fundRoom()>=FUND.risk&&FUND.risk>0;
+function sizeTxt(sym,entry,stop){const d=Math.abs(entry-stop);if(!d||!FUND.risk)return'';const q=FUND.risk/d,u=sym==='XAUUSDT'?'onzas':nameOf(sym).replace('USDT','');
+  return`Tamaño: ${(+q.toPrecision(3)).toLocaleString('es')} ${u} (≈ $${Math.round(q*entry).toLocaleString('es')}) para arriesgar $${FUND.risk}`}
+function showFund(){const room=fundRoom(),n=FUND.risk>0?Math.floor(room/FUND.risk):0,pct=FUND.risk/FUND.size*100;
+  $('#fundst').innerHTML=`<div class="stats"><div><span>Le queda antes de perder la cuenta</span><b class="${room>FUND.risk*3?'up':'dn'}">$${Math.max(0,room).toFixed(0)}</b></div><div><span>Pérdidas seguidas que aguanta</span><b class="${n>=5?'up':'dn'}">${n}</b></div><div><span>Riesgo por operación</span><b>${pct.toFixed(2)}%</b></div></div>
+  <p class="note" style="margin-bottom:0">${!fundOK()?'<b class="dn">NO OPERE: ya no le alcanza el margen para una operación más. El sistema no le dará entradas.</b>':n<5?'<b class="dn">Margen muy corto.</b> Baje el riesgo por operación para aguantar al menos 5 pérdidas seguidas: en las pruebas hubo rachas de hasta 6.':'Con este riesgo aguanta rachas normales de pérdidas.'} Cada señal le dice el tamaño exacto para arriesgar solo $${FUND.risk}. Actualice el resultado después de cada operación.</p>`}
+showFund();
+function showScan(){const k=actKeys();
+  let h=k.length?`<div class="card"><span class="note">${esc(MODE().name)} · vigilando BTC y Oro al cierre de cada vela de ${MODE().tf}${SCAN.at?' · revisado '+new Date(SCAN.at).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}):''}</span><div><b>Estrategias activas:</b> ${k.map(x=>esc(LAB_STRATS[x].name)).join(', ')}</div><p class="note">Solo da entrada si ${MODE().hn[0]} y ${MODE().hn[1]} van en la misma dirección, con fuerza, y los indicadores acompañan. Le avisa aquí y por Telegram.${LAB.rows?'':' Aún no se ha corrido el laboratorio: son las estrategias que mejor salieron en las pruebas previas.'}</p>`
+    :`<div class="card"><span class="note">Vigilancia de entradas</span><div><b>Sin estrategias activas.</b></div><p class="note">El laboratorio no encontró estrategias que ganen en las dos mitades. No se darán entradas. Vea la pestaña Estrategias.</p>`;
+  for(const [j,e] of SCAN.log.slice(0,5).entries()){const ok=e.ok!==false;
+    h+=`<details class="sigck" ${j===0?'open':''}><summary><b>${esc(nameOf(e.sym))}</b> <span class="${cls(e.d)}">${e.d>0?'Compra':'Venta'}</span> · ${esc(when(e.t/1000+OFF))} · ${ok?'<b class="up">Válida: 5 de 5</b>':`<b class="dn">Incompleta, no entrar (${(e.ck||[]).filter(c=>c.ok).length} de 5)</b>`}</summary>
+      <div class="note">Entrada ${fmt(e.entry)} · stop ${fmt(e.stop)} · objetivo ${fmt(e.tp)}${ok?'<br>'+esc(sizeTxt(e.sym,e.entry,e.stop)):''}</div>
+      ${(e.ck||[]).map(c=>`<div style="margin:4px 0"><b class="${c.ok?'up':'dn'}">${c.ok?'✔':'✖'} ${esc(c.n)}</b><br><span class="note">${esc(c.t)}</span></div>`).join('')}</details>`}
+  if(SCAN.log.length)h+=`<p class="note">Cada señal se revisa con 5 puntos, como lo haría un trader: dónde está el precio (contexto), si la vela cerró confirmando (gatillo), dónde se cae la idea (stop), si lo que puede ganar justifica lo que arriesga después de comisión, y que nada importante la contradiga. Si falta uno, dice "Incompleta, no entrar" y no abre nada. Que esté completa no garantiza que gane: solo que cumple las reglas.</p>`;
+  if(PULL.on&&PULL.log.length)h+=`<h3 style="margin:10px 0 4px">Retrocesos recientes en 15m</h3><table><tbody>${PULL.log.slice(0,4).map(e=>`<tr><td>${esc(nameOf(e.sym))} <span class="${cls(e.d)}">${e.d>0?'tendencia alcista':'tendencia bajista'}</span><br><span class="note">retroceso ${esc(e.size)} (${e.depth}%) · ${esc(when(e.t/1000+OFF))}</span></td><td class="r">${fmt(e.px)}<br><span class="note">EMA 21 ${fmt(e.e21)}</span></td></tr>`).join('')}</tbody></table>`;
+  $('#scanbox').innerHTML=h+'</div>'}
+/* ---------- v22: análisis del gráfico abierto, dibujado y explicado ---------- */
+// dibujo propio sobre las velas: zonas, estructura y caja de la operación. Entra en la imagen que se comparte con Claude
+const anPrim={s:null,k:null,ev:store.get('anev',true),upd:null,
+  attached(p){this.upd=p.requestUpdate},updateAllViews(){},
+  autoscaleInfo(){const s=this.s;if(!s||!s.d||s.off)return null;return{priceRange:{minValue:Math.min(s.stop,s.tp),maxValue:Math.max(s.stop,s.tp)}}},
+  paneViews(){return[{zOrder:()=>'bottom',renderer:()=>({draw:t=>this.draw(t,0)})},{zOrder:()=>'top',renderer:()=>({draw:t=>this.draw(t,1)})}]},
+  priceAxisViews(){const s=this.s;if(!s||!s.d)return[];const v=(p,c)=>({coordinate:()=>candles.priceToCoordinate(p)??-99,text:()=>candles.priceFormatter().format(p),textColor:()=>'#fff',backColor:()=>c,visible:()=>true,tickVisible:()=>true});
+    return[v(s.entry,'#4b5568'),v(s.stop,'#a3283a'),v(s.tp,'#0f7a55')]},
+  draw(t,top){const s=this.s;if(!s)return;t.useMediaCoordinateSpace(({context:c,mediaSize:m})=>{
+    const X=i=>main.timeScale().logicalToCoordinate(i),Y=p=>candles.priceToCoordinate(p),up=cv('--up'),dn=cv('--dn'),n=s.i;
+    c.save();c.font='600 11px "Red Hat Text",system-ui,sans-serif';c.textBaseline='middle';
+    const pill=(txt,x,y,bg)=>{const w=c.measureText(txt).width+14;x=Math.max(4,Math.min(m.width-w-4,x-w/2));y=Math.max(12,Math.min(m.height-12,y));c.fillStyle=bg;c.beginPath();if(c.roundRect)c.roundRect(x,y-10,w,20,5);else c.rect(x,y-10,w,20);c.fill();c.fillStyle='#fff';c.fillText(txt,x+7,y)};
+    const tag=(txt,x,y,col)=>{c.lineWidth=3;c.lineJoin='round';c.strokeStyle='#0b0f17';c.strokeText(txt,x,y);c.fillStyle=col;c.fillText(txt,x,y)};
+    const main_=s.d?s.z:null;
+    if(!top)for(const z of [...s.Z.filter(z=>!main_||z.d!==main_.d||z.hi<main_.lo||z.lo>main_.hi),...(main_?[main_]:[])]){const x=Math.max(0,X(z.i)??0),y1=Y(z.hi),y2=Y(z.lo);if(y1==null||y2==null)continue;const on=z===main_,col=on?'#f0b90b':z.d>0?up:dn;
+      c.fillStyle=col+(on?'33':'1c');c.fillRect(x,y1,m.width-x,y2-y1);c.strokeStyle=col+(on?'':'88');c.lineWidth=1;c.setLineDash(on?[]:[4,4]);c.beginPath();c.moveTo(x,y1);c.lineTo(m.width,y1);c.moveTo(x,y2);c.lineTo(m.width,y2);c.stroke();c.setLineDash([])}
+    if(this.ev)for(const e of s.ev){const a=X(e.from),b=X(e.i),y=Y(e.p);if(a==null||b==null||y==null||b<0)continue;const col=e.d>0?up:dn;
+      if(!top){c.strokeStyle=col;c.lineWidth=1;c.beginPath();c.moveTo(a,y);c.lineTo(b,y);c.stroke()}else tag(e.k,(a+b)/2-c.measureText(e.k).width/2,y+(e.d>0?-9:9),col)}
+    if(s.d&&!this.gone()){const a=X(n+2),b=X(n+18),ye=Y(s.entry),ys=Y(s.stop),yt=Y(s.tp);if(a!=null&&b!=null&&ye!=null&&ys!=null&&yt!=null){
+      if(!top){c.fillStyle=dn+'38';c.fillRect(a,Math.min(ye,ys),b-a,Math.abs(ye-ys));c.fillStyle=up+'30';c.fillRect(a,Math.min(ye,yt),b-a,Math.abs(ye-yt));
+        c.lineWidth=2;for(const [y,col] of [[ys,dn],[yt,up],[ye,'#cbd5e1']]){c.strokeStyle=col;c.beginPath();c.moveTo(a,y);c.lineTo(b,y);c.stroke()}}
+      else{const x=(a+b)/2,pc=p=>(p>=s.entry?'+':'−')+Math.abs((p/s.entry-1)*100).toFixed(2).replace('.',',')+'%',dir=Math.sign(ys-ye)||1;
+        // etiquetas separadas al menos 24 px aunque los niveles estén muy juntos
+        pill(`${s.d>0?'COMPRA':'VENTA'} · R:R ${s.rr.toFixed(2).replace('.',',')}`,x,ye,'#374151');pill(`Stop ${pc(s.stop)} · ${fmt(s.stop)}`,x,dir>0?Math.max(ys,ye+24):Math.min(ys,ye-24),'#a3283a');pill(`Objetivo ${pc(s.tp)} · ${fmt(s.tp)}`,x,dir>0?Math.min(yt,ye-24):Math.max(yt,ye+24),'#0f7a55')}}}
+    if(top&&s.d){const y=(Y(s.z.hi)+Y(s.z.lo))/2,txt=this.label(),x=Math.max(6,Math.min(X(n+2)??m.width,(X(n+10)??m.width)-68)-8-c.measureText(txt).width);if(isFinite(y))tag(txt,x,y,this.gone()?cv('--mut'):'#ffd8a8')}
+    c.restore()})},
+  gone(){return this.k&&['anulado','sefue','vencido','tarde','stop','objetivo'].includes(this.k.k)},
+  label(){const s=this.s,k=this.k?this.k.k:'espera';return({espera:`Posible ${s.d>0?'rebote':'rechazo'}: esperar confirmación`,zona:'En zona: falta confirmación',confirmado:'Vela de confirmación cerrada',anulado:'Escenario anulado',sefue:'Se fue sin entrar',vencido:'Escenario vencido',tarde:'Confirmó tarde: no entrar',stop:'Terminó en stop',objetivo:'Llegó al objetivo'})[k]}};
+candles.attachPrimitive(anPrim);
+const AN_K={espera:['Todavía no hay entrada','El precio no ha llegado a la zona.'],zona:['El precio está en la zona: falta confirmación','Falta que una vela cierre a favor y rompa la anterior.'],confirmado:['Se confirmó el escenario','Una vela cerró a favor después de tocar la zona.'],
+  anulado:['Escenario anulado','Una vela cerró más allá del stop antes de confirmar. No entrar.'],sefue:['El precio se fue sin entrar','Llegó al objetivo sin tocar la zona. No lo persiga.'],vencido:['Escenario vencido','Pasaron 48 velas sin confirmación.'],tarde:['Confirmó demasiado tarde','Al cerrar la vela ya quedaba menos por ganar que por perder. No entrar.'],stop:['Terminó en stop','Después de confirmarse, el precio tocó el stop.'],objetivo:['Llegó al objetivo','Después de confirmarse, el precio tocó el objetivo.']};
+const anKey=()=>S.sym+'|'+S.tf,anSec=()=>TFSEC[S.tf]||900;
+const anLast=()=>{const n=S.B.length-1;return S.B[n]&&S.B[n].time-OFF+anSec()<=Date.now()/1000?n:n-1};
+const anB=(t)=>`<b>${esc(t)}</b>`;let anQA=[];
+function anRender(){if(anPrim.upd)anPrim.upd();showAn()}
+function anKeep(){const m=store.get('an',{});if(anPrim.s)m[anKey()]=anPrim.s;else delete m[anKey()];const k=Object.keys(m);while(k.length>8)delete m[k.shift()];store.set('an',m)}
+function anClear(){anPrim.s=anPrim.k=null;anQA=[];anKeep();anRender()}
+function anSet(s){clearHyp();anPrim.s=s;anPrim.k=s.d?anState(S.B,s,anLast()):null;anQA=[];anKeep();anRender();const n=S.B.length;setTimeout(()=>main.timeScale().setVisibleLogicalRange({from:n-(innerWidth<600?42:90),to:n+20}),60)}
+// al volver a abrir el par y la temporalidad: recupera el dibujo y lo pone al día con las velas que pasaron
+function anRestore(){const s=store.get('an',{})[anKey()];anPrim.s=anPrim.k=null;anQA=[];
+  if(s){const j=S.B.findIndex(b=>b.time===s.t);if(j>0){const q=j-s.i;s.i=j;for(const z of [...s.Z,...(s.z?[s.z]:[])])z.i+=q;for(const e of s.ev){e.i+=q;e.from+=q}anPrim.s=s;if(s.d)anPrim.k=anState(S.B,s,anLast())}}
+  anRender()}
+function anTick(n){n=Math.max(n||0,anLast());const s=anPrim.s;if(!s||!s.d)return;const o=anPrim.k&&anPrim.k.k;if(anPrim.gone())return;anPrim.k=anState(S.B,s,n);const k=anPrim.k.k;if(k===o)return;anKeep();anRender();
+  const T=`${nameOf(S.sym)} ${S.tf}, escenario de ${s.d>0?'compra':'venta'}`;
+  if(k==='zona'){if(!s.tq){s.tq=1;fire(`${T}: el precio llegó a la zona ${fmt(s.z.lo)} a ${fmt(s.z.hi)}. Todavía no es entrada: espere la vela de confirmación.`)}}
+  else if(k==='confirmado')fire(`${T}: cerró la vela de confirmación en ${fmt(s.ent)}. Stop ${fmt(s.stop)}, objetivo ${fmt(s.tp)}. Es una lectura del gráfico, no una de sus señales probadas.`);
+  else fire(`${T}: ${AN_K[k][0].toLowerCase()}. ${AN_K[k][1]}`)}
+function anPx(px){const s=anPrim.s;if(!s||!s.d||s.tq||!anPrim.k||anPrim.k.k!=='espera'||s.d*(px-s.entry)>0)return;s.tq=1;anKeep();
+  fire(`${nameOf(S.sym)} ${S.tf}, escenario de ${s.d>0?'compra':'venta'}: el precio llegó a la zona ${fmt(s.z.lo)} a ${fmt(s.z.hi)}. Todavía no es entrada: espere la vela de confirmación.`)}
+function anBase(i){const st=anStruct(S.B,S.R.atr,i),px=S.B[i].close,nr=(d)=>st.Z.filter(z=>z.d===d).sort((a,b)=>Math.abs(a.lo-px)-Math.abs(b.lo-px)).slice(0,2);return{t:S.B[i].time,i,ev:st.ev.slice(-5),Z:[...nr(1),...nr(-1)]}}
+async function anRun(){if(!S.R||S.B.length<120){toast('Esperando datos…');return}const key=anKey();if(!S.mtf||S.mtf.sym!==S.sym){toast('Leyendo 1h y 4h…');await runMTF();if(key!==anKey())return}
+  const ok=S.mtf&&S.mtf.sym===S.sym,i=anLast(),g=k=>ok?trendOf(S.mtf.L[k].a).raw:0,o=anScenario(S.B,S.R,i,{h1:g(1),h4:g(2),px:S.px[S.sym]});if(!o){toast('No hay suficientes velas para analizar');return}
+  const {st,...r}=o;anSet({...anBase(i),...r,dir:st.dir,mtf:ok});
+  document.querySelector('.tabs button[data-t=an]').click();toast(o.d?'Escenario dibujado. La explicación está abajo':'Zonas dibujadas. Por ahora no hay escenario claro')}
+function anText(s){const f=x=>anB(fmt(x)),B=S.B,i=s.i,w=B.slice(Math.max(0,i-95),i+1);let h=0,l=0;w.forEach((b,k)=>{if(b.high>=w[h].high)h=k;if(b.low<=w[l].low)l=k});
+  const rsi=S.R.rsi[i],adx=S.R.adx[i],e=s.px>s.e21?'encima':'debajo',P=[];
+  P.push(`En las últimas ${w.length} velas el precio ${l<h?`bajó hasta ${f(w[l].low)} y después subió hasta ${f(w[h].high)}`:`subió hasta ${f(w[h].high)} y después bajó hasta ${f(w[l].low)}`}. Al analizar estaba en ${f(s.px)}, por ${e} de la EMA 21 (${f(s.e21)}) y ${s.px>s.e100?'encima':'debajo'} de la EMA 100 (${f(s.e100)}). El ADX marca ${Math.round(adx)} (${adx>=30?'movimiento fuerte':adx>=20?'fuerza moderada':'sin fuerza, mercado lateral'}) y el RSI ${Math.round(rsi)}${rsi>=70?', sobrecomprado':rsi<=30?', sobrevendido':''}.`);
+  if(!s.d){const u=s.Z.filter(z=>z.d<0)[0],b=s.Z.filter(z=>z.d>0)[0];
+    P.push(s.lost?`La mayoría de las lecturas apunta ${s.lost>0?'al alza':'a la baja'}, pero no hay una zona cercana y clara para entrar con el riesgo definido. Lo prudente es esperar.`:`Las lecturas se contradicen, así que ${anB('no dibujé ninguna operación')}. Forzar una aquí sería adivinar.`);
+    if(u||b)P.push(`Zonas a vigilar: ${[u&&`venta entre ${f(u.lo)} y ${f(u.hi)}`,b&&`compra entre ${f(b.lo)} y ${f(b.hi)}`].filter(Boolean).join(', y ')}. Vuelva a analizar cuando el precio llegue a una o rompa con cierre de vela.`);return P}
+  const up=s.d>0;
+  if(s.note)P.push(`Claude: ${esc(s.note)}`);
+  P.push(`Dibujé un ${anB(`escenario de ${up?'compra':'venta'} condicional`)}: esperar que el precio ${s.d*(s.px-s.entry)>0?(up?'baje':'suba')+' a':'reaccione en'} la zona ${f(s.z.lo)} a ${f(s.z.hi)}${s.src==='origen'?' (de ahí salió el último impulso)':s.src?` (junto a la ${s.src})`:''} y muestre ${up?'rebote':'rechazo'}. La entrada marcada es ${f(s.entry)}, el stop ${f(s.stop)} y el objetivo ${f(s.tp)}, ${anB(s.rr.toFixed(1).replace('.',',')+' veces el riesgo')}${s.lvl===false?' (no hay un nivel previo claro ahí, es una distancia calculada)':''}.`);
+  if(s.obs)P.push(`Ojo con ${f(s.obs)}: es un nivel anterior a mitad de camino y puede frenar el precio.`);
+  P.push(`La idea se cae si una vela de ${esc(S.tf)} cierra ${up?'debajo':'encima'} de ${f(s.stop)}.`);return P}
+function anProof(){const b=S.sym==='BTCUSDT',g=S.sym==='XAUUSDT';return `Esto es una lectura del gráfico, no una señal con ventaja. ${b?'Probé esta misma regla en BTC 15m de 2022 a 2026 (2.087 operaciones): acierta 37% y pierde 0,25 veces el riesgo por operación con su spread.':g?'Probé esta misma regla en oro 15m, de diciembre de 2025 a noviembre de 2026 (390 operaciones): acierta 38% y queda casi en cero, con un costo supuesto de 0,01%.':'Esta regla solo se probó en BTC y oro de 15m, y no mostró ventaja.'}${S.tf!=='15m'&&(b||g)?` En ${esc(S.tf)} no está probada.`:''} Úsela para ubicarse; ${b?'para entrar, espere la señal del Retroceso EMA 21/100 en la pestaña Señal.':'no para entrar por sí sola.'}`}
+function anAnswer(q){const s=anPrim.s,f=x=>anB(fmt(x)),up=s.d>0,k=anPrim.k;
+  if(q==='rev'){const px=S.px[S.sym]||s.px;return s.d?`${anB(AN_K[k.k][0]+'.')} ${AN_K[k.k][1]} El precio está en ${f(px)}${k.k==='espera'?`, a ${f(Math.abs(px-s.entry))} de la entrada`:''}.${anPrim.gone()?' Toque «Analizar este gráfico» para una lectura nueva.':''}`:`No había escenario al analizar y el precio pasó de ${f(s.px)} a ${f(px)}. Toque «Analizar este gráfico» para leerlo de nuevo.`}
+  if(q==='conf')return `Dos cosas en orden. Primero, que el precio toque ${f(s.entry)}. Después, que una vela de ${esc(S.tf)} cierre ${up?'verde y por encima del máximo':'roja y por debajo del mínimo'} de la vela anterior. Tocar la zona sin ese cierre no basta. Mientras la página esté abierta le aviso aquí y por Telegram.`;
+  if(q==='contra'){const z=s.Z.filter(z=>z.d===-s.d)[0];return `Si una vela cierra ${up?'debajo':'encima'} de ${f(s.stop)}, la zona falló y no se insiste. ${z?`La zona de ${up?'venta':'compra'} más cercana está entre ${f(z.lo)} y ${f(z.hi)}.`:'No hay otra zona clara marcada del lado contrario.'} En ese caso conviene analizar de nuevo, no voltear la operación de inmediato.`}
+  if(q==='lote'){const d=Math.abs(s.entry-s.stop);if(!FUND.risk)return'Ponga primero su riesgo por operación en la pestaña Señal.';if(S.sym!=='BTCUSDT')return esc(sizeTxt(S.sym,s.entry,s.stop))+'. No incluye el spread de su bróker.';
+    const lot=FUND.risk/((d+RET.cfg.spread)*RET.cfg.cont);return `Para arriesgar ${anB('$'+FUND.risk)} con stop a ${f(d)} y su spread de ${RET.cfg.spread}, el lote sería ${anB(lot.toFixed(3).replace('.',','))}. ${lot<.01?'Es menos que el mínimo habitual de 0,01: con ese riesgo no se puede tomar. ':''}El riesgo se cambia en la pestaña Señal, en «Cuenta de fondeo».`}
+  return''}
+const AN_Q={rev:'Revisar el escenario',conf:'¿Qué lo confirma?',contra:'¿Y si pasa lo contrario?',lote:'¿Qué lote usaría?'};
+function showAn(){const s=anPrim.s,k=anPrim.k;$('#anx').style.display=s?'':'none';
+  $('#anmini').innerHTML=!s?'':s.d?`<b class="${cls(s.d)}">${s.d>0?'Compra':'Venta'} condicional</b> · ${esc(AN_K[k.k][0])}`:'<b>Sin escenario claro</b> · esperar';
+  if(!s){$('#anbox').innerHTML='<p style="margin:0">Toque <b>Analizar este gráfico</b>. Leo el par y la temporalidad que tenga abiertos, dibujo las zonas y el posible escenario sobre las velas, y se lo explico aquí.</p>';return}
+  const tr=x=>x>0?'<b class="up">▲ Sube</b>':x<0?'<b class="dn">▼ Baja</b>':'<b>◆ Sin dirección</b>';
+  $('#anbox').innerHTML=`<h2 style="font-size:20px">${esc(nameOf(S.sym))} ${esc(S.tf)}: ${s.d?`posible ${s.d>0?'compra':'venta'}`:'esperar'}</h2><span class="note">${s.claude?'Respuesta de Claude':'Análisis'} con la vela de las ${esc(when(s.t))}</span>
+  ${s.d?`<div class="card"><div class="big ${k.k==='confirmado'?cls(s.d):''}">${esc(AN_K[k.k][0])}</div><span class="note">${esc(AN_K[k.k][1])}</span></div>`:''}
+  ${anText(s).map(p=>`<p>${p}</p>`).join('')}
+  ${s.V?`<table><tbody>${s.V.map(v=>`<tr><td>${esc(v[0])}</td><td class="r">${tr(v[1])}</td></tr>`).join('')}</tbody></table>${s.mtf?'':'<p class="note">No se pudieron leer 1h y 4h; cuentan como sin dirección.</p>'}`:''}
+  <p class="note">${s.claude?'Es la opinión de Claude sobre el gráfico, no una señal probada con historial.':anProof()}</p>
+  ${anQA.map(q=>`<div class="msg me" style="margin:8px 0 8px auto;width:fit-content">${esc(AN_Q[q])}</div><div class="msg cl" style="white-space:normal">${anAnswer(q)}</div>`).join('')}
+  <div class="row">${Object.entries(AN_Q).filter(([q])=>s.d||q==='rev').map(([q,t])=>`<button data-q="${q}">${esc(t)}</button>`).join('')}<button data-ev>${anPrim.ev?'Ocultar':'Marcar'} estructura</button></div>`;
+  for(const b of document.querySelectorAll('#anbox [data-q]'))b.onclick=()=>{const q=b.dataset.q;if(q==='rev')anTick();anQA=[...anQA.filter(x=>x!==q),q];showAn();const m=document.querySelectorAll('#anbox .msg.cl');m[m.length-1].scrollIntoView({behavior:'smooth',block:'nearest'})};
+  document.querySelector('#anbox [data-ev]').onclick=()=>{anPrim.ev=!anPrim.ev;store.set('anev',anPrim.ev);anRender()}}
+const anReport=()=>{const s=anPrim.s;return !s?'':`\nANÁLISIS DIBUJADO EN EL GRÁFICO (${S.tf}): ${s.d?`escenario de ${s.d>0?'compra':'venta'} condicional, zona ${fmt(s.z.lo)} a ${fmt(s.z.hi)}, entrada ${fmt(s.entry)}, stop ${fmt(s.stop)}, objetivo ${fmt(s.tp)}. Estado: ${AN_K[anPrim.k.k][0]}.`:'sin escenario claro.'}`};
+// respuesta de Claude: se dibuja igual que el análisis si la entrada es una zona a la que el precio tiene que volver
+function anFromClaude(p,j){const i=anLast(),a=S.R&&S.R.atr[i],d=p.dir,px=S.B[i]&&S.B[i].close;if(!a||S.R.ema100[i]==null||d*(px-p.entry)<-.3*a)return false;
+  let lo=+j.zona_desde,hi=+j.zona_hasta;if(!(lo>0&&hi>0)){lo=p.entry-(d>0?.5*a:0);hi=p.entry+(d>0?0:.5*a)}if(lo>hi)[lo,hi]=[hi,lo];
+  if(d*(p.stop-(d>0?lo:hi))>0){lo=Math.max(lo,Math.min(p.entry,p.stop));hi=Math.min(hi,Math.max(p.entry,p.stop))}
+  anSet({...anBase(i),d,px,a,e21:S.R.ema21[i],e100:S.R.ema100[i],z:{d,i:i-12,lo,hi},entry:p.entry,stop:p.stop,tp:p.tp1,rr:Math.abs(p.tp1-p.entry)/Math.abs(p.entry-p.stop),note:p.note,claude:true});return true}
+$('#ango').onclick=()=>{const b=$('#ango');b.disabled=true;anRun().finally(()=>b.disabled=false)};
+$('#anx').onclick=()=>{anClear();toast('Dibujos borrados')};
+$('#anask').onclick=()=>{const t=$('#anq').value.trim();if(!t){$('#anq').focus();toast('Escriba su pregunta');return}$('#q').value=t;$('#share').click()};
+$('#anpaste').onclick=()=>{document.querySelector('.tabs button[data-t=ai]').click();$('#pastebtn').click()};
+showAn();
+setInterval(()=>{const ms=MODE().s*1000;if(Math.floor(Date.now()/ms)!==SCAN.slot&&Date.now()%ms>10e3)scan()},15000);
+showLab();showScan();
+tape();setInterval(tape,60000);load();prices();
+setTimeout(()=>{if(!LAB.rows||Date.now()-LAB.t>7*86400e3)runLab();else scan()},4000);
+/* ---------- v21: Retroceso EMA 21/100 (BTC 15m, validado 2021-2025) + plan del reto ---------- */
+const RET={sym:'BTCUSDT',slot:-1,last:store.get('ret.last',null),sig:null,st:null,lines:[],
+  cfg:Object.assign({bal:4973.17,meta:5500,piso:4800,dia:150,risk:110,R:5,spread:43,cont:1,adx:25,dist:2.5},store.get('ret.cfg',{})),
+  hoy:store.get('ret.hoy','')};
+function retCalc(B){const c=B.map(b=>b.close),h=B.map(b=>b.high),l=B.map(b=>b.low),n=c.length;
+  const ef=ema(c,21),es=ema(c,100),tr=trueRange(h,l,c),atr=rma(tr,14),rsi=rsiOf(c,9);
+  const up=h.map((x,i)=>i?x-h[i-1]:0),dn=l.map((x,i)=>i?l[i-1]-x:0);
+  const pdm=up.map((u,i)=>u>dn[i]&&u>0?u:0),mdm=dn.map((d,i)=>d>up[i]&&d>0?d:0);
+  const pdi=zip(rma(pdm,14),atr,(a,b)=>b?100*a/b:0),mdi=zip(rma(mdm,14),atr,(a,b)=>b?100*a/b:0);
+  const adx=rma(zip(pdi,mdi,(a,b)=>a+b?100*Math.abs(a-b)/(a+b):0),14);return{c,h,l,ef,es,atr,rsi,pdi,mdi,adx,n}}
+// regla validada: evalúa la vela i ya cerrada. Devuelve la lista de condiciones y, si se cumplen todas, la señal
+function retEval(X,i,cfg){const{c,h,l,ef,es,atr,rsi,pdi,mdi,adx}=X,a=atr[i];if(!a||es[i-5]==null||adx[i]==null)return null;
+  const d=ef[i]>es[i]?1:-1,gap=d*(ef[i]-es[i])/a,K=[];let touch=false,hold=true,rx=d>0?100:0,lo=Infinity,hi=-Infinity;
+  for(let k=i-5;k<=i;k++){if(d>0?l[k]<=ef[k]+.2*a:h[k]>=ef[k]-.2*a)touch=true;if(d>0?c[k]<=es[k]-.3*a:c[k]>=es[k]+.3*a)hold=false;
+    rx=d>0?Math.min(rx,rsi[k]):Math.max(rx,rsi[k]);lo=Math.min(lo,l[k]);hi=Math.max(hi,h[k])}
+  const slope=d*(es[i]-es[i-5])>0,di=d>0?pdi[i]>mdi[i]:mdi[i]>pdi[i],rok=d>0?rx<40:rx>60,trig=d*(c[i]-ef[i])>0&&(d>0?c[i]>h[i-1]:c[i]<l[i-1]);
+  const stop=d>0?lo-.1*a:hi+.1*a,risk=Math.abs(c[i]-stop),rk=risk>=.3*a&&risk<=4*a;
+  K.push({n:`Tendencia ${d>0?'alcista':'bajista'}: EMA 21 ${d>0?'sobre':'bajo'} la EMA 100 y la 100 ${d>0?'subiendo':'bajando'}`,ok:slope});
+  K.push({n:`Tendencia fuerte: EMAs separadas ${gap.toFixed(1).replace('.',',')} veces el ATR (mínimo ${String(cfg.dist).replace('.',',')})`,ok:gap>=cfg.dist});
+  K.push({n:`ADX ${Math.round(adx[i])} (mínimo ${cfg.adx}) con ${d>0?'+DI':'−DI'} arriba`,ok:adx[i]>=cfg.adx&&di});
+  K.push({n:`Retroceso tocó la EMA 21 sin cerrar al otro lado de la EMA 100 (últimas 6 velas)`,ok:touch&&hold});
+  K.push({n:`RSI(9) del retroceso llegó a ${rx.toFixed(1).replace('.',',')} (${d>0?'necesita bajar de 40':'necesita pasar de 60'})`,ok:rok});
+  K.push({n:`Gatillo: vela cierra ${d>0?'sobre':'bajo'} la EMA 21 y rompe el ${d>0?'máximo':'mínimo'} de la vela anterior`,ok:trig});
+  K.push({n:`Stop razonable: ${fmt(risk)} USD (entre 0,3 y 4 ATR)`,ok:rk});
+  return{d,K,ok:K.every(x=>x.ok),stop,px:c[i],risk,setup:K.slice(0,5).every(x=>x.ok)}}
+function retLot(risk,cfg){return Math.max(0,cfg.risk/((risk+cfg.spread)*cfg.cont))}
+async function retScan(){try{const r=await fetch(`${KL(RET.sym)}&interval=15m&limit=600`);if(!r.ok)throw new Error(r.status);
+    const k=await r.json(),B=k.slice(0,-1).map(x=>({time:x[0]/1e3,open:+x[1],high:+x[2],low:+x[3],close:+x[4]}));
+    const X=retCalc(B),i=B.length-1,e=retEval(X,i,RET.cfg);RET.st={e,t:B[i].time,px:+k[k.length-1][4]};
+    if(e&&e.ok&&RET.last!==B[i].time){RET.last=B[i].time;store.set('ret.last',RET.last);
+      RET.sig={d:e.d,stop:e.stop,px:e.px,risk:e.risk,t:B[i].time};store.set('ret.sig',RET.sig);
+      const cfg=RET.cfg,tp=e.px+e.d*cfg.R*e.risk,lot=retLot(e.risk,cfg),ya=RET.hoy===new Date().toDateString();
+      fire(`${ya?'(Ya operó hoy: NO entrar) ':''}Retroceso EMA 21/100 BTC 15m: ${e.d>0?'COMPRA':'VENTA'} cerca de ${fmt(e.px)} · stop ${fmt(e.stop)} · objetivo ${cfg.R}R ${fmt(tp)} · lote ${lot.toFixed(2)} (riesgo ${cfg.risk} USD)`)}
+    else if(e&&e.setup&&!e.ok&&RET.pre!==B[i].time&&e.K[5]&&!e.K[5].ok){RET.pre=B[i].time}
+  }catch(err){RET.st={err:String(err.message||err)}}showRet()}
+function showRet(){const el=$('#retbox');if(!el)return;const cfg=RET.cfg,st=RET.st,ya=RET.hoy===new Date().toDateString();
+  const falta=cfg.meta-cfg.bal,marg=cfg.bal-cfg.piso,aguanta=Math.floor(marg/cfg.risk),gana=cfg.risk*cfg.R;
+  let h=`<b>Retroceso EMA 21/100 · BTC 15m</b><br><span class="note">Estrategia validada: retroceso a la EMA 21 con EMA 100 (BTC 15m). Probada con BTC 2021-2025 y su spread: +0,20R por operación, unas 4 al mes, los 5 años positivos. Datos de Binance BTCUSDT: el precio de su bróker puede diferir unos dólares.</span>`;
+  if(!st)h+=`<p class="note">Analizando…</p>`;else if(st.err)h+=`<p class="note dn">No se pudieron leer las velas: ${esc(st.err)}</p>`;
+  else if(st.e){const e=st.e;h+=`<div class="big ${e.ok?cls(e.d):'mut'}" style="margin:6px 0">${e.ok?(e.d>0?'Compra':'Venta')+': entrada válida':e.setup?'Contexto listo: esperar el gatillo':'Sin entrada: esperar'}</div>
+    <div class="note">Última vela cerrada de 15m: ${new Date(st.t*1e3).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})} · precio ${fmt(st.px)}</div>
+    <table><tbody>${e.K.map(x=>`<tr><td style="width:22px" class="${x.ok?'up':'dn'}">${x.ok?'✔':'✖'}</td><td class="note">${esc(x.n)}</td></tr>`).join('')}</tbody></table>`}
+  const s=store.get('ret.sig',null);
+  if(s&&Date.now()/1e3-s.t<4*3600){const tp=s.px+s.d*cfg.R*s.risk,lot=retLot(s.risk,cfg);
+    h+=`<div class="card" style="border:1px solid ${s.d>0?cv('--up'):cv('--dn')}"><span class="note">Última señal (${new Date(s.t*1e3).toLocaleString('es',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'})})</span>
+    <div class="big ${cls(s.d)}">${s.d>0?'Compra':'Venta'} cerca de ${fmt(s.px)}</div>
+    <div class="note">Stop ${fmt(s.stop)} (${fmt(s.risk)} USD de distancia) · Objetivo ${cfg.R}R: ${fmt(tp)} · <b>Lote ${lot.toFixed(2)}</b> para arriesgar ${cfg.risk} USD con el spread incluido</div>
+    ${ya?'<div class="note dn">Ya operó hoy: el plan dice una operación por día.</div>':''}
+    <div class="row"><button id="retdraw">Dibujar en el gráfico</button><button id="rethoy">Ya operé hoy</button></div></div>`}
+  h+=`<details style="margin-top:8px" ${store.get('ret.open',true)?'open':''} id="retdet"><summary>Plan del reto (cuenta de fondeo)</summary>
+    <div class="params" style="margin-top:8px">
+    <label>Saldo actual (USD)<input id="rbal" type="number" step="any" value="${cfg.bal}"></label>
+    <label>Meta (USD)<input id="rmeta" type="number" step="any" value="${cfg.meta}"></label>
+    <label>Piso de pérdida máxima (USD)<input id="rpiso" type="number" step="any" value="${cfg.piso}"></label>
+    <label>Límite de pérdida diaria (USD)<input id="rdia" type="number" step="any" value="${cfg.dia}"></label>
+    <label>Riesgo por operación (USD)<input id="rrisk" type="number" step="any" value="${cfg.risk}"></label>
+    <label>Objetivo (veces el riesgo)<input id="rR" type="number" step="any" value="${cfg.R}"></label>
+    <label>Spread del bróker (USD por 1 lote)<input id="rspr" type="number" step="any" value="${cfg.spread}"></label>
+    <label>BTC por lote (ver Especificación en MT5)<input id="rcont" type="number" step="any" value="${cfg.cont}"></label>
+    <label>ADX mínimo (25 normal, 30 más estricto)<input id="radx" type="number" step="any" value="${cfg.adx}"></label>
+    <label>Distancia mínima entre EMAs (ATR)<input id="rdist" type="number" step="any" value="${cfg.dist}"></label></div>
+    <div class="note" style="margin-top:8px">Le faltan <b>${fmt(falta)} USD</b> para la meta y le quedan <b>${fmt(marg)} USD</b> antes del piso. Con ${cfg.risk} USD por operación aguanta <b>${aguanta}</b> pérdida${aguanta===1?'':'s'}; una ganadora de ${cfg.R}R deja unos ${fmt(gana)} USD${gana>=falta?', suficiente para pasar':`; necesitaría ${Math.ceil(falta/gana)} ganadoras`}.
+    ${cfg.risk>marg?'<br><b class="dn">El riesgo es mayor que el margen que le queda: bájelo.</b>':''}${cfg.risk>=cfg.dia?'<br><b class="dn">Una sola pérdida rompería el límite diario: baje el riesgo.</b>':''}
+    <br>Regla: una operación por día, nunca forzar una entrada. Con su margen actual, la simulación de 14 días dio: pasa 15%, se quema 33%, no llega 51%.</div>
+    <h3 style="margin:10px 0 4px">Calculadora de lote</h3><div class="params">
+    <label>Entrada<input id="rce" type="number" step="any" placeholder="precio"></label><label>Stop<input id="rcs" type="number" step="any" placeholder="precio"></label></div>
+    <div class="note" id="rcout">Escriba entrada y stop: lote = riesgo ÷ ((distancia del stop + spread) × BTC por lote).</div></details>`;
+  el.innerHTML=h;
+  const bind=(id,k)=>{const x=$('#'+id);if(x)x.onchange=()=>{const v=parseFloat(x.value);if(isFinite(v)){RET.cfg[k]=v;store.set('ret.cfg',RET.cfg);if(k==='adx'||k==='dist')retScan();else showRet()}}};
+  [['rbal','bal'],['rmeta','meta'],['rpiso','piso'],['rdia','dia'],['rrisk','risk'],['rR','R'],['rspr','spread'],['rcont','cont'],['radx','adx'],['rdist','dist']].forEach(([a,b])=>bind(a,b));
+  const det=$('#retdet');if(det)det.ontoggle=()=>store.set('ret.open',det.open);
+  const calcL=()=>{const e=parseFloat($('#rce').value),s2=parseFloat($('#rcs').value);if(!(e>0&&s2>0&&e!==s2))return;const dd=Math.abs(e-s2),d=e>s2?1:-1,tp=e+d*cfg.R*dd;
+    $('#rcout').innerHTML=`${d>0?'Compra':'Venta'} · distancia ${fmt(dd)} USD · <b>lote ${retLot(dd,cfg).toFixed(2)}</b> · objetivo ${cfg.R}R en <b>${fmt(tp)}</b> · pérdida si toca el stop ≈ ${fmt(cfg.risk)} USD`};
+  $('#rce').oninput=calcL;$('#rcs').oninput=calcL;
+  const rd=$('#retdraw');if(rd)rd.onclick=()=>{const s2=store.get('ret.sig',null);if(!s2)return;if(S.sym!==RET.sym){toast('Abra BTCUSDT en el gráfico para ver el dibujo');return}
+    for(const l of RET.lines)candles.removePriceLine(l);const tp=s2.px+s2.d*cfg.R*s2.risk;
+    RET.lines=[candles.createPriceLine({price:s2.px,color:cv('--blue'),lineWidth:2,title:'Entrada'}),candles.createPriceLine({price:s2.stop,color:cv('--dn'),lineWidth:2,title:'Stop'}),candles.createPriceLine({price:tp,color:cv('--up'),lineWidth:2,title:`Objetivo ${cfg.R}R`})];toast('Dibujado')};
+  const rh=$('#rethoy');if(rh)rh.onclick=()=>{RET.hoy=new Date().toDateString();store.set('ret.hoy',RET.hoy);showRet()}}
+$('#t-sig').insertAdjacentHTML('afterbegin','<div class="card" id="retbox"></div>');showRet();
+setTimeout(retScan,1500);
+setInterval(()=>{const sl=Math.floor(Date.now()/900e3);if(sl!==RET.slot&&Date.now()%900e3>8e3){RET.slot=sl;retScan()}},15000);
+}
+</script>
+</body>
+</html>
