@@ -84,7 +84,7 @@ td button{min-height:30px;padding:2px 10px;font-size:13px}
   </div>
   <div><span id="px">—</span> <span id="chg"></span></div>
   <div class="tfs" id="tfs"></div>
-  <span class="note"><span id="live">conectando…</span> · versión 27</span>
+  <span class="note"><span id="live">conectando…</span> · versión 30</span>
 </header>
 <div id="tape"></div>
 <div id="err"></div>
@@ -477,17 +477,20 @@ function anState(B,s,n){let k='espera',at=s.i;const d=s.d,inz=b=>d>0?b.low<=s.en
     if(k==='espera'&&inz(b)){k='zona';at=j}
     if(k==='espera'&&(d>0?b.high>=s.tp:b.low<=s.tp))return{k:'sefue',at:j};
     if(k==='zona'&&d*(b.close-b.open)>0&&(d>0?b.close>q.high:b.close<q.low)){
-      if(d*(s.tp-b.close)<Math.abs(b.close-s.stop))return{k:'tarde',at:j};k='confirmado';at=j;s.ent=b.close;s.ct=b.time}
+      if(d*(s.tp-b.close)<Math.abs(b.close-s.stop))return{k:'tarde',at:j};if(segCara(b.close,s.stop,s.tp,s.c))return{k:'cara',at:j};k='confirmado';at=j;s.ent=b.close;s.ct=b.time}
     if(j-s.i>=48&&k!=='confirmado')return{k:'vencido',at:j}}
   return{k,at,ent:s.ent}}
 /* ---------- registro de lo dibujado: un escenario a la vez, seguido vela a vela hasta stop u objetivo ---------- */
 const anNear=(B,st,i)=>{const px=B[i].close,nr=d=>st.Z.filter(z=>z.d===d).sort((a,b)=>Math.abs(a.lo-px)-Math.abs(b.lo-px)).slice(0,2);return{t:B[i].time,i,ev:st.ev.slice(-5),Z:[...nr(1),...nr(-1)]}};
 function anShift(s,q){s.i+=q;for(const z of new Set([...s.Z,...(s.z?[s.z]:[])]))z.i+=q;for(const e of s.ev){e.i+=q;e.from+=q}}
+// v28: con la vela de confirmación ya cerrada se vuelve a mirar el costo c (spread): si pasa del 15% de lo que se arriesga,
+// o si al descontarlo se gana menos de lo que se pierde, no se entra
+const segCara=(ent,stop,tp,c)=>{const r=Math.abs(ent-stop);return c>0&&(c>.15*r||Math.abs(tp-ent)-c<r+c)};
 // posición de la vela que contiene t (-1 si es anterior a todas)
 function segIdx(B,t){let lo=-1,hi=B.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(B[m].time<=t)lo=m;else hi=m-1}return lo}
 function segTrend(B){const R=calc(B);return B.map((b,i)=>{const a=R.ema21[i],e=R.ema50[i];return a==null||e==null?0:a>e&&b.close>e?1:a<e&&b.close<e?-1:0})}
 // K: {t, act:[], log:[], no:{}, base}. n: última vela cerrada. dirs(i) → {h1,h4} con velas ya cerradas, o null si falta historia
-function segRun(K,B,R,n,sec,dirs,on,now,cost=0){const fin=[];let from=K.t?segIdx(B,K.t)+1:0,blank=null;
+function segRun(K,B,R,n,sec,dirs,on,now,cost=0,tope=0){const fin=[];let from=K.t?segIdx(B,K.t)+1:0,blank=null;
   if(K.t&&(from<1||B[from-1].time!==K.t))from=0;// pasó demasiado tiempo: no hay velas para unir los tramos
   K.act=K.act.filter(s=>{const j=segIdx(B,s.t);if(j<0||B[j].time!==s.t)return false;if(j!==s.i)anShift(s,j-s.i);return true});
   const sigue=s=>{const k=anState(B,s,n);s.st=k;
@@ -499,7 +502,7 @@ function segRun(K,B,R,n,sec,dirs,on,now,cost=0){const fin=[];let from=K.t?segIdx
     from=Math.max(from,k.at);return false};
   K.act=K.act.filter(sigue);
   if(on&&!K.act.length)for(let i=Math.max(300,from);i<=n;){const c=dirs(i),o=c&&anScenario(B,R,i,c);blank=null;if(!o){i++;continue}
-    const{st,...r}=o,s={...anNear(B,st,i),...r,dir:st.dir,mtf:true,auto:1};
+    const{st,...r}=o,s={...anNear(B,st,i),...r,dir:st.dir,mtf:true,auto:1,c:tope};
     // con el spread arriesgaría más de lo que puede ganar: no se dibuja
     if(s.d&&Math.abs(s.tp-s.entry)-cost<Math.abs(s.entry-s.stop)+cost){s.lost=s.d;s.d=0}if(!s.d){blank=s;i++;continue}
     if(sigue(s)){K.act.push(s);break}i=s.st.at}
@@ -1188,13 +1191,13 @@ const anPrim={s:null,k:null,ev:store.get('anev',true),upd:null,
         pill(`${s.d>0?'COMPRA':'VENTA'}${vivo?' abierta':''} · R:R ${an1(rr)}${net==null?'':` (neto ${an1(net)})`}`,x,ye,'#374151');pill(`Stop ${pc(s.stop)} · ${fmt(s.stop)}`,x,dir>0?Math.max(ys,ye+24):Math.min(ys,ye-24),'#a3283a');pill(`Objetivo ${pc(s.tp)} · ${fmt(s.tp)}`,x,dir>0?Math.min(yt,ye-24):Math.max(yt,ye+24),'#0f7a55')}}}
     if(top&&s.d){const y=(Y(s.z.hi)+Y(s.z.lo))/2,txt=this.label(),x=Math.max(6,Math.min(X(n+2)??m.width,(X(n+10)??m.width)-(anNet(s)==null?68:105))-8-c.measureText(txt).width);if(isFinite(y))tag(txt,x,y,this.gone()?cv('--mut'):'#ffd8a8')}
     c.restore()})},
-  gone(){return this.k&&['anulado','sefue','vencido','tarde','stop','objetivo'].includes(this.k.k)},
-  label(){const s=this.s,k=this.k?this.k.k:'espera';return({espera:`Esperar ${s.d>0?'rebote':'rechazo'}`,zona:'Falta confirmación',confirmado:'Confirmado',anulado:'Escenario anulado',sefue:'Se fue sin entrar',vencido:'Escenario vencido',tarde:'Confirmó tarde: no entrar',stop:'Terminó en stop',objetivo:'Llegó al objetivo'})[k]}};
+  gone(){return this.k&&['anulado','sefue','vencido','tarde','cara','stop','objetivo'].includes(this.k.k)},
+  label(){const s=this.s,k=this.k?this.k.k:'espera';return({espera:`Esperar ${s.d>0?'rebote':'rechazo'}`,zona:'Falta confirmación',confirmado:'Confirmado',anulado:'Escenario anulado',sefue:'Se fue sin entrar',vencido:'Escenario vencido',tarde:'Confirmó tarde: no entrar',cara:'Muy cara por el spread: no entrar',stop:'Terminó en stop',objetivo:'Llegó al objetivo'})[k]}};
 candles.attachPrimitive(anPrim);
 // R:R después del spread del bróker (solo BTC: es el que está configurado en el plan del reto)
 const anNet=s=>{const c=S.sym==='BTCUSDT'?+RET.cfg.spread||0:0;return c?(Math.abs(s.tp-s.entry)-c)/(Math.abs(s.entry-s.stop)+c):null},an1=x=>x.toFixed(2).replace('.',',');
 const AN_K={espera:['Todavía no hay entrada','El precio no ha llegado a la zona.'],zona:['El precio está en la zona: falta confirmación','Falta que una vela cierre a favor y rompa la anterior.'],confirmado:['Se confirmó el escenario','Una vela cerró a favor después de tocar la zona.'],
-  anulado:['Escenario anulado','Una vela cerró más allá del stop antes de confirmar. No entrar.'],sefue:['El precio se fue sin entrar','Llegó al objetivo sin tocar la zona. No lo persiga.'],vencido:['Escenario vencido','Pasaron 48 velas sin confirmación.'],tarde:['Confirmó demasiado tarde','Al cerrar la vela ya quedaba menos por ganar que por perder. No entrar.'],stop:['Terminó en stop','Después de confirmarse, el precio tocó el stop.'],objetivo:['Llegó al objetivo','Después de confirmarse, el precio tocó el objetivo.']};
+  anulado:['Escenario anulado','Una vela cerró más allá del stop antes de confirmar. No entrar.'],sefue:['El precio se fue sin entrar','Llegó al objetivo sin tocar la zona. No lo persiga.'],vencido:['Escenario vencido','Pasaron 48 velas sin confirmación.'],cara:['Confirmó, pero salía muy cara','Con el stop a esa distancia, el spread se come demasiado de la operación. No entrar.'],tarde:['Confirmó demasiado tarde','Al cerrar la vela ya quedaba menos por ganar que por perder. No entrar.'],stop:['Terminó en stop','Después de confirmarse, el precio tocó el stop.'],objetivo:['Llegó al objetivo','Después de confirmarse, el precio tocó el objetivo.']};
 const anKey=()=>S.sym+'|'+S.tf,anSec=()=>TFSEC[S.tf]||900;
 const anLast=()=>{const n=S.B.length-1;return S.B[n]&&S.B[n].time-OFF+anSec()<=Date.now()/1000?n:n-1};
 const anB=(t)=>`<b>${esc(t)}</b>`;let anQA=[];
@@ -1271,6 +1274,8 @@ const segK=key=>SEG.k[key]||(SEG.k[key]={t:0,act:[],log:[],no:{}});
 function segSave(){const k=Object.keys(SEG.k);while(k.length>12){const q=k.findIndex(x=>x!==anKey()&&!SEG_FIJOS.includes(x));delete SEG.k[k.splice(q,1)[0]]}store.set('seg',{on:SEG.on,see:SEG.see,tg:SEG.tg,k:SEG.k})}
 const SEG_FIJOS=['BTCUSDT|15m','XAUUSDT|15m'];// estos se siguen aunque el gráfico abierto sea otro
 const segCost=sym=>sym==='BTCUSDT'?+RET.cfg.spread||0:sym==='XAUUSDT'?+SCP.spread||0:0;
+// el control de costo al entrar solo se usa en BTC: en oro, con datos reales, no mejoró
+const segTope=sym=>sym==='BTCUSDT'?segCost(sym):0;
 const segR=x=>(x>0?'+':x<0?'−':'')+Math.abs(x).toFixed(1).replace('.',',')+'R';
 const segStat=(key)=>{const c=segCost(key.split('|')[0]),L=(SEG.k[key]?SEG.k[key].log:[]).map(x=>segNet(x,c)),g=L.filter(r=>r>0).length;return{n:L.length,g,p:L.length-g,sum:L.reduce((a,b)=>a+b,0)}};
 async function segHT(sym){const slot=Math.floor(Date.now()/3600e3),h=SEG.H[sym];if(h&&h.slot===slot)return h;
@@ -1282,17 +1287,17 @@ function segAviso(key,K,fin,first){const[sym,tf]=key.split('|'),sec=TFSEC[tf],c=
 // gráfico abierto: pone al día el registro y deja dibujado lo que sigue pendiente
 async function segGo(){const key=anKey();if(SEG.busy===key||!S.R||S.loading||S.loaded!==key)return;SEG.busy=key;
   try{const H=await segHT(S.sym);if(key!==anKey()||S.loading||S.loaded!==key)return;
-    const K=segK(key),first=!K.t,n=anLast(),sec=anSec();if(S.R.close[n]!==S.B[n].close)recalc(false);const r=segRun(K,S.B,S.R,n,sec,segDirs(H,S.B,sec),SEG.on,Date.now()/1000+OFF,segCost(S.sym));SEG.err='';segAviso(key,K,r.fin,first);segSave();
+    const K=segK(key),first=!K.t,n=anLast(),sec=anSec();if(S.R.close[n]!==S.B[n].close)recalc(false);const r=segRun(K,S.B,S.R,n,sec,segDirs(H,S.B,sec),SEG.on,Date.now()/1000+OFF,segCost(S.sym),segTope(S.sym));SEG.err='';segAviso(key,K,r.fin,first);segSave();
     const s=K.act[K.act.length-1]||(SEG.on?r.blank:null);
     if(s&&!S.hyp.length){if(anPrim.s!==s){if(!(anPrim.s&&anPrim.s.t===s.t))anQA=[];anPrim.s=s}anPrim.k=s.d?s.st:null;anKeep()}
     else if(anPrim.s&&anPrim.s.auto&&!s&&r.fin.length){anPrim.s=anPrim.k=null;anKeep()}
     anRender();if(SEG.nuevo===key){SEG.nuevo='';if(anPrim.s&&anPrim.s.d){const N=S.B.length;main.timeScale().setVisibleLogicalRange({from:N-(innerWidth<600?42:90),to:N+20})}}
   }catch(e){SEG.err=String(e.message||e)}finally{if(SEG.busy===key)SEG.busy='';segRender()}}
 async function segFondo(){if(!SEG.on)return;for(const key of SEG_FIJOS)if(key!==anKey())try{const[sym,tf]=key.split('|'),[B0,H]=await Promise.all([entVelas(tf,1,sym),segHT(sym)]);if(key===anKey())continue;
-    const B=B0.map(b=>({...b,time:b.time+OFF})),K=segK(key),first=!K.t,sec=TFSEC[tf],r=segRun(K,B,calc(B),B.length-1,sec,segDirs(H,B,sec),true,Date.now()/1000+OFF,segCost(sym));segAviso(key,K,r.fin,first);segSave()}catch{}
+    const B=B0.map(b=>({...b,time:b.time+OFF})),K=segK(key),first=!K.t,sec=TFSEC[tf],r=segRun(K,B,calc(B),B.length-1,sec,segDirs(H,B,sec),true,Date.now()/1000+OFF,segCost(sym),segTope(sym));segAviso(key,K,r.fin,first);segSave()}catch{}
   segRender()}
 // lo que usted analiza a mano o pega de Claude también se sigue; reemplaza al escenario que aún no era entrada
-function segAdd(s){const K=segK(anKey());K.act=K.act.filter(x=>x.st&&x.st.k==='confirmado');if(s&&s.d){s.st=anPrim.k;K.act.push(s)}segSave();segRender()}
+function segAdd(s){if(s&&s.d&&s.c==null)s.c=segTope(S.sym);const K=segK(anKey());K.act=K.act.filter(x=>x.st&&x.st.k==='confirmado');if(s&&s.d){s.st=anPrim.k;K.act.push(s)}segSave();segRender()}
 const segPrim={upd:null,attached(p){this.upd=p.requestUpdate},updateAllViews(){},
   paneViews(){return[{zOrder:()=>'bottom',renderer:()=>({draw:t=>this.draw(t,0)})},{zOrder:()=>'top',renderer:()=>({draw:t=>this.draw(t,1)})}]},
   draw(t,top){const K=SEG.k[anKey()];if(!SEG.see||!K||S.loaded!==anKey())return;t.useMediaCoordinateSpace(({context:c,mediaSize:m})=>{const ts=main.timeScale(),X=i=>ts.logicalToCoordinate(i),Y=p=>candles.priceToCoordinate(p),up=cv('--up'),dn=cv('--dn'),cost=segCost(S.sym),w=ts.options().barSpacing;
@@ -1312,16 +1317,16 @@ function segMini(){const el=$('#segmini'),q=segStat(anKey());el.innerHTML=q.n?`R
 function showSeg(){const el=$('#segbox');if(!el)return;const key=anKey(),K=SEG.k[key]||{act:[],log:[],no:{}},c=segCost(S.sym),q=segStat(key),px=S.px[S.sym],T=`${esc(nameOf(S.sym))} ${esc(S.tf)}`;
   let h=`<h2 style="font-size:20px">Registro de ${T}</h2>`;
   for(const s of K.act){const k=s.st?s.st.k:'espera',on=k==='confirmado',r=on&&px?(s.d*(px-s.ent)-c)/Math.abs(s.ent-s.stop):null;
-    h+=`<div class="card"><span class="note">${on?`Operación simulada abierta · desde ${esc(when(s.ct))}`:'Posible entrada dibujada'}</span><div class="big ${cls(s.d)}">${s.d>0?'Compra':'Venta'} en ${fmt(on?s.ent:s.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(s.stop)}</b><span>Objetivo</span><b class="up">${fmt(s.tp)}</b>${r!=null?`<span>Va</span><b class="${r>0?'up':'dn'}">${segR(r)}</b>`:''}</div>${on?'':`<span class="note">${esc(AN_K[k][0])}. Solo se anota si el precio toca la zona y una vela confirma.</span>`}</div>`}
+    h+=`<div class="card"><span class="note">${on?`Operación simulada abierta · desde ${esc(when(s.ct+anSec()))}`:'Posible entrada dibujada'}</span><div class="big ${cls(s.d)}">${s.d>0?'Compra':'Venta'} en ${fmt(on?s.ent:s.entry)}</div><div class="kv"><span>Stop</span><b class="dn">${fmt(s.stop)}</b><span>Objetivo</span><b class="up">${fmt(s.tp)}</b>${r!=null?`<span>Va</span><b class="${r>0?'up':'dn'}">${segR(r)}</b>`:''}</div>${on?'':`<span class="note">${esc(AN_K[k][0])}. Solo se anota si el precio toca la zona y una vela confirma.</span>`}</div>`}
   if(!K.act.length)h+=`<p class="note">${SEG.err?'No pude leer los datos para dibujar: '+esc(SEG.err)+'. Reintento solo.':SEG.on?K.t?'Ahora no hay una entrada clara para dibujar. Se revisa al cierre de cada vela.':'Leyendo las velas…':'El dibujo automático está apagado.'}</p>`;
   if(q.n){h+=`<div class="stats"><div><span>Ganadas</span><b class="up">${q.g}</b></div><div><span>Perdidas</span><b class="dn">${q.p}</b></div><div><span>Acierto</span><b>${Math.round(q.g/q.n*100)}%</b></div><div><span>Resultado total</span><b class="${q.sum>0?'up':'dn'}">${segR(q.sum)}</b></div></div>
     <p class="note">R = veces lo que arriesga. ${c?`Ya descuenta un spread de ${fmt(c)} USD.`:'No descuenta spread en este par.'} Son operaciones simuladas.</p>
     <div class="row" role="group" aria-label="Filtrar">${[['','Todas'],['g','Ganadas'],['p','Perdidas']].map(([v,t])=>`<button data-sf="${v}" class="${SEG.f===v?'on':''}" aria-pressed="${SEG.f===v}">${t}</button>`).join('')}</div>`;
     const L=K.log.map((x,i)=>({x,i,num:(K.base||0)+i+1,r:segNet(x,c)})).filter(o=>!SEG.f||(SEG.f==='g')===(o.r>0)).reverse(),V=L.slice(0,SEG.max||30);
-    h+=`<table><thead><tr><th>Operación</th><th class="r">Entrada → salida</th><th class="r">Resultado</th></tr></thead><tbody>${V.map(({x,i,num,r})=>`<tr data-op="${i}" tabindex="0" role="button" style="cursor:pointer"><td>${num}. <b class="${cls(x.d)}">${x.d>0?'Compra':'Venta'}</b>${x.src?` <span class="note">(${x.src==='c'?'de Claude':'pedida por usted'})</span>`:''}<br><span class="note">${esc(when(x.ct))}${x.rec?' · reconstruida':''}</span></td><td class="r">${fmt(x.ent)}<br>→ ${fmt(x.k==='stop'?x.stop:x.tp)}</td><td class="r ${r>0?'up':'dn'}"><b>${r>0?'Ganada':'Perdida'}</b><br>${segR(r)}${x.k==='objetivo'&&r<=0?'<br><span class="note">por el spread</span>':''}</td></tr>`).join('')}</tbody></table>${L.length>V.length?`<div class="row"><button id="segmas">Ver más (${L.length-V.length})</button></div>`:''}
+    h+=`<table><thead><tr><th>Operación</th><th class="r">Entrada → salida</th><th class="r">Resultado</th></tr></thead><tbody>${V.map(({x,i,num,r})=>`<tr data-op="${i}" tabindex="0" role="button" style="cursor:pointer"><td>${num}. <b class="${cls(x.d)}">${x.d>0?'Compra':'Venta'}</b>${x.src?` <span class="note">(${x.src==='c'?'de Claude':'pedida por usted'})</span>`:''}<br><span class="note">${esc(when(x.ct+anSec()))}${x.rec?' · reconstruida':''}${segCara(x.ent,x.stop,x.tp,segTope(S.sym))?'<br>Con la versión 28 no se tomaría':''}</span></td><td class="r">${fmt(x.ent)}<br>→ ${fmt(x.k==='stop'?x.stop:x.tp)}</td><td class="r ${r>0?'up':'dn'}"><b>${r>0?'Ganada':'Perdida'}</b><br>${segR(r)}${x.k==='objetivo'&&r<=0?'<br><span class="note">por el spread</span>':''}</td></tr>`).join('')}</tbody></table>${L.length>V.length?`<div class="row"><button id="segmas">Ver más (${L.length-V.length})</button></div>`:''}
     <p class="note">Toque una operación para verla en el gráfico.${K.log.some(x=>x.rec)?' «Reconstruida»: la página estaba cerrada (o es de antes de esta versión) y se calculó después con las velas reales, sin mirar el futuro.':''}</p>`}
   else if(K.t)h+='<p class="note">Todavía no hay operaciones cerradas en este gráfico.</p>';
-  const no=Object.values(K.no).reduce((a,b)=>a+b,0);if(no)h+=`<p class="note">Otros ${no} dibujos no llegaron a ser entrada: ${Object.entries(K.no).map(([k,v])=>`${v} ${({anulado:'anulados',sefue:'se fueron sin tocar la zona',vencido:'vencidos',tarde:'confirmaron tarde'})[k]}`).join(', ')}.</p>`;
+  const no=Object.values(K.no).reduce((a,b)=>a+b,0);if(no)h+=`<p class="note">Otros ${no} dibujos no llegaron a ser entrada: ${Object.entries(K.no).map(([k,v])=>`${v} ${({anulado:'anulados',sefue:'se fueron sin tocar la zona',vencido:'vencidos',tarde:'confirmaron tarde',cara:'salían muy caras por el spread'})[k]}`).join(', ')}.</p>`;
   const O=Object.keys(SEG.k).filter(k=>k!==key&&SEG.k[k].log.length);if(O.length)h+=`<h3>Otros gráficos</h3><table><tbody>${O.map(k=>{const o=segStat(k),[a,b]=k.split('|');return`<tr><td><button data-ok="${esc(k)}">${esc(nameOf(a))} ${esc(b)}</button></td><td class="r"><span class="up">${o.g} ganadas</span> · <span class="dn">${o.p} perdidas</span></td><td class="r ${o.sum>0?'up':'dn'}">${segR(o.sum)}</td></tr>`}).join('')}</tbody></table>`;
   h+=`<h3>Opciones</h3>${[['on','Dibujar y anotar solo, al cierre de cada vela'],['see','Ver en el gráfico las operaciones cerradas'],['tg','Avisar también por Telegram']].map(([k,t])=>`<div class="row"><label class="note"><input type="checkbox" data-so="${k}" ${SEG[k]?'checked':''}> ${t}</label></div>`).join('')}
   <p class="note">${anProof()} Este registro sirve para comprobarlo.</p>
@@ -1399,7 +1404,7 @@ function showScp(){const el=$('#scpbox');if(!el||el.contains(document.activeElem
     <details style="margin-top:8px" ${ab?'open':''}><summary>Qué tan confiable es</summary><div class="note" style="margin-top:6px">Aprendió de velas de 5m de BTC (2021 a 2026) y de oro (último año). Prueba en oro de julio a diciembre de 2026, meses que no había estudiado, con un spread de 0,01%: <b>74 operaciones, 65% de acierto, promedio +0,22R, peor caída 7R</b>. Repetí el entrenamiento otras 4 veces y dio entre +0,11R y +0,24R.
     <br><br>Son pocas operaciones y pocos meses. Entrenado solo con BTC perdió en oro, y con más señales (mínimo menor) la ventaja desaparece. <b>Practique en papel antes de usarlo en la cuenta de fondeo.</b>
     <br><br><b>Registro en vivo desde el 22 de diciembre de 2026</b><br>${C.length} cerradas, ${entR(C.reduce((x,g)=>x+g.r,0))} en total${A?', 1 abierta':''}. Abra la página al menos cada 4 días para no perder señales del registro.</div></details>`;el.innerHTML=h;
-  $('#scpspr').onchange=e=>{const v=parseFloat(e.target.value);if(v>=0){SCP.spread=v;store.set('scp.spread',v);e.target.blur();scpScan()}}}
+  $('#scpspr').onchange=e=>{const v=parseFloat(e.target.value);if(v>=0){SCP.spread=v;store.set('scp.spread',v);e.target.blur();scpScan();showZon();showEnv()}}}
 /* ---------- Motor Invictus: decisión explicada, riesgo y registro (solo simulación) ---------- */
 const INV={desde:Date.UTC(2026,11,23)/1e3,slot:-1,busy:null,st:{},libro:{},cfg:Object.assign({par:'BTCUSDT',umbB:.05,umbO:.03,horario:1,finde:1,volb:1,riesgo:10,maxDia:150,maxDD:200,maxOps:8,maxSim:1,racha:3,sprB:42,sprO:.36,maxB:60,maxO:.6,serv:2,avisar:0},store.get('inv.cfg',{})),log:store.get('inv.log',{}),hasta:store.get('inv.hasta',{}),avi:store.get('inv.avi',{})};
 const INV_P={BTCUSDT:{n:'BTC',cierra:[3,4,5,6,7,8,9,10,11]},XAUUSDT:{n:'ORO',cierra:[20,21,22,23]}},INV_NOM={retroceso:'Retroceso a la EMA 20 en tendencia',ruptura:'Ruptura tras compresión',barrido:'Barrido de liquidez y regreso',fvg:'Regreso a un Fair Value Gap',bos:'BOS (continuación de estructura)',choch:'CHoCH (cambio de estructura)',media:'Regreso a la media en lateral',impulso:'Continuación de impulso'},INV_GR={retroceso:'r',fvg:'r',barrido:'v',media:'v',ruptura:'k',bos:'k',choch:'k',impulso:'k'},INV_CL=['desfavorable','evidencia insuficiente','moderadamente favorable','favorable'],INV_TN={k:'continuación',r:'retroceso',v:'reversión'};
@@ -1530,9 +1535,193 @@ function showRet(){const el=$('#retbox');if(!el)return;const cfg=RET.cfg,st=RET.
     for(const l of RET.lines)candles.removePriceLine(l);const tp=s2.px+s2.d*cfg.R*s2.risk;
     RET.lines=[candles.createPriceLine({price:s2.px,color:cv('--blue'),lineWidth:2,title:'Entrada'}),candles.createPriceLine({price:s2.stop,color:cv('--dn'),lineWidth:2,title:'Stop'}),candles.createPriceLine({price:tp,color:cv('--up'),lineWidth:2,title:`Objetivo ${cfg.R}R`})];toast('Dibujado')};
   const rh=$('#rethoy');if(rh)rh.onclick=()=>{RET.hoy=new Date().toDateString();store.set('ret.hoy',RET.hoy);showRet()}}
-$('#t-sig').insertAdjacentHTML('afterbegin','<div class="card" id="entbox"></div><div class="card" id="scpbox"></div><div class="card" id="retbox"></div>');showRet();showEnt();setTimeout(entScan,2500);showScp();setTimeout(scpScan,4000);showInv();setTimeout(invScan,6000);
+/* ---------- oro 15m en zonas (regla de Fernando adaptada): cálculo ---------- */
+// horario del oro: fuera sábado, domingo hasta las 18:00 y la pausa diaria de 17:00 a 18:00, hora de Nueva York
+const zonNY=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hourCycle:'h23'}),zonMemo=new Map();
+const zonAbre=t=>{const k=Math.floor(t/3600);if(!zonMemo.has(k)){let w='',h=0;for(const p of zonNY.formatToParts(k*3600e3)){if(p.type==='weekday')w=p.value;if(p.type==='hour')h=+p.value}
+  zonMemo.set(k,h!==17&&w!=='Sat'&&!(w==='Fri'&&h>17)&&!(w==='Sun'&&h<18))}return zonMemo.get(k)};
+const zonEwm=(a,al)=>{let p;return a.map((v,i)=>p=i?al*v+(1-al)*p:v)};
+const zonAtr=b=>zonEwm(trueRange(b.map(x=>x.high),b.map(x=>x.low),b.map(x=>x.close)),1/14);
+const zonH4=h=>{const o=[];for(const x of h){const t=x.time-x.time%14400,u=o[o.length-1];if(u&&u.time===t){u.high=Math.max(u.high,x.high);u.low=Math.min(u.low,x.low);u.close=x.close}else o.push({time:t,open:x.open,high:x.high,low:x.low,close:x.close})}return o};
+// giros: máximo o mínimo de 2k+1 velas; j es la vela que lo confirma
+const zonPiv=(b,k)=>{const H=[],L=[];for(let j=2*k;j<b.length;j++){let mx=-1/0,mn=1/0;for(let q=j-2*k;q<=j;q++){mx=Math.max(mx,b[q].high);mn=Math.min(mn,b[q].low)}if(b[j-k].high===mx)H.push({j,p:mx});if(b[j-k].low===mn)L.push({j,p:mn})}return{H,L}};
+function zonPrep(m15,h1){const B=m15.filter(x=>zonAbre(x.time)),h=h1.filter(x=>zonAbre(x.time)),q=zonH4(h),c=B.map(x=>x.close),up=B.map((x,i)=>i?x.high-B[i-1].high:0),dn=B.map((x,i)=>i?B[i-1].low-x.low:0),A=zonAtr(B),
+    dp=zonEwm(up.map((u,i)=>u>dn[i]&&u>0?u:0),1/14).map((v,i)=>100*v/A[i]),dm=zonEwm(dn.map((d,i)=>d>up[i]&&d>0?d:0),1/14).map((v,i)=>100*v/A[i]),
+    g=zonEwm(c.map((x,i)=>i?Math.max(x-c[i-1],0):0),1/14),l=zonEwm(c.map((x,i)=>i?Math.max(c[i-1]-x,0):0),1/14),p1=zonPiv(h,3),p4=zonPiv(q,6),
+    Z=[...p4.H,...p4.L].map(z=>({p:z.p,t:q[z.j].time+14400})).sort((a,b)=>a.t-b.t);
+  return{B,A,dp,dm,adx:zonEwm(dp.map((v,i)=>100*Math.abs(v-dm[i])/(v+dm[i]+1e-9)),1/14),rsi:g.map((v,i)=>100-100/(1+v/(l[i]+1e-12))),e20:zonEwm(c,2/21),h,q,qa:zonAtr(q),p1,Z}}
+const zonAnt=(b,seg,te)=>{let a=0,z=b.length;while(a<z){const m=a+z>>1;if(b[m].time+seg<=te)a=m+1;else z=m}return a-1};// última vela ya cerrada en te
+// estado de la regla al cierre de la vela i de 15m
+function zonEval(X,i){const{B}=X,b=B[i],a=B[i-1],te=b.time+900,h=zonAnt(X.h,3600,te),q=zonAnt(X.q,14400,te);if(i<10||h<0||q<0)return null;
+  const ult=(L)=>{let k=L.length-1;while(k>=0&&L[k].j>h)k--;return k>0?Math.sign(L[k].p-L[k-1].p):0},u=ult(X.p1.H),w=ult(X.p1.L),tend=u===w?u:0;
+  const env=b.close>b.open&&a.close<a.open&&b.close>=a.open?1:b.close<b.open&&a.close>a.open&&b.close<=a.open?-1:0,A4=X.qa[q],R=B.slice(i-9,i+1),hi=Math.max(...R.map(x=>x.high)),lo=Math.min(...R.map(x=>x.low));
+  const Z=X.Z.filter(z=>z.t<=te&&z.t>=te-60*86400),toca=d=>Z.filter(z=>Math.abs((d>0?lo:hi)-z.p)<=.25*A4&&d*(b.close-z.p)>0).map(z=>z.p);
+  const ind=X.adx[i]<20?0:b.close>X.e20[i]&&X.dp[i]>X.dm[i]&&X.rsi[i]>50?1:b.close<X.e20[i]&&X.dm[i]>X.dp[i]&&X.rsi[i]<50?-1:0,hr=Math.floor(te/3600)%24,hora=hr>=8&&hr<17;
+  const d=env||tend,zona=d?toca(d):[],r3=B.slice(i-2,i+1),stop=env>0?Math.min(...r3.map(x=>x.low))-.3*X.A[i]:env<0?Math.max(...r3.map(x=>x.high))+.3*X.A[i]:null;
+  return{t:b.time,te,px:b.close,tend,env,ind,hora,zona,Z:Z.map(z=>z.p),A4,adx:X.adx[i],rsi:X.rsi[i],stop,d:hora&&env&&env===tend&&env===ind&&zona.length?env:0}}
+// salidas con velas de 1m posteriores a la entrada: BE en 1,8R, un tercio en 2R, 4R y 7R, máximo 48 horas
+function zonSigue(o,m){const r=Math.abs(o.en-o.stop),ev=[];let st=-1,k=0,tot=0,ant=o.en;
+  for(const b of m){if(b.time<o.te)continue;const lo=(o.d>0?b.low-o.en:o.en-b.high)/r,hi=(o.d>0?b.high-o.en:o.en-b.low)/r,fin=(x,k2)=>{ev.push({k:k2,t:b.time});return{r:tot+(3-k)/3*x,fin:b.time,ev,n:k,be:st>-1}};
+    if(lo<=st)return fin(Math.min(st,(ant-o.en)*o.d/r),st<0?'stop':'entrada');
+    if(hi>=1.8&&st<0){st=0;ev.push({k:'be',t:b.time})}
+    while(k<3&&hi>=[2,4,7][k]){tot+=[2,4,7][k]/3;k++;ev.push({k:'s'+k,t:b.time})}
+    if(k===3)return{r:tot,fin:b.time,ev,n:3,be:true};
+    if(b.time>=o.te-60+48*3600)return fin((b.close-o.en)*o.d/r,'tiempo');ant=b.close}
+  return{r:null,ev,n:k,be:st>-1,va:tot+(3-k)/3*(ant-o.en)*o.d/r}}
+/* ---------- oro 15m en zonas: práctica en papel ---------- */
+const ZON={desde:Date.UTC(2026,11,25,22)/1e3,st:null,busy:null,lines:[],log:store.get('zon.log',[]),hasta:store.get('zon.hasta',0),av:store.get('zon.av',{})};
+const zonNet=o=>o.r-SCP.spread/Math.abs(o.en-o.stop),zonLado=d=>d>0?'COMPRA':'VENTA',zonHora=t=>new Date(t*1e3).toLocaleString('es',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const zonFin={stop:'tocó el stop',entrada:'volvió a la entrada',s3:'llegó a la Salida 3',tiempo:'se cerró a las 48 horas'};
+async function zonM1(te){const get=async q=>{const r=await fetch(`${KL('XAUUSDT')}&interval=1m&limit=1000&startTime=${q}`);if(!r.ok)throw new Error('Binance respondió '+r.status);return r.json()};
+  // 48 horas de operación pueden abarcar un fin de semana cerrado: se piden hasta 5 días, en tandas
+  let o=[],t=te*1e3;const now=Date.now(),fin=Math.min(now,(te+5*86400)*1e3);while(t<fin){const k=await get(t);if(!k.length)break;o=o.concat(k);t=k[k.length-1][0]+6e4;if(k.length<1000)break}
+  return o.filter(x=>x[6]<now).map(x=>({time:x[0]/1e3,open:+x[1],high:+x[2],low:+x[3],close:+x[4]})).filter(x=>zonAbre(x.time))}
+// avisa una sola vez y solo si acaba de pasar; lo anterior queda en el registro sin sonar
+function zonAviso(id,t,msg){if(ZON.av[id])return;ZON.av[id]=1;const k=Object.keys(ZON.av);if(k.length>200)delete ZON.av[k[0]];store.set('zon.av',ZON.av);if(Date.now()/1e3-t<1200)fire('PRÁCTICA, sin dinero real · ORO 15m en zonas: '+msg)}
+async function zonSeguir(o){const m=await zonM1(o.te);if(!m.length)return;const s=zonSigue(o,m);Object.assign(o,{n:s.n,be:s.be,va:s.va??null});
+  for(const e of s.ev)zonAviso(o.te+e.k,e.t+60,`${zonLado(o.d)} de ${sc2(o.en)}: `+(e.k==='be'?'avanzó 1,8 veces el riesgo. Mover el stop a la entrada.':e.k==='s1'?'llegó a la Salida 1. Cerrar un tercio.':e.k==='s2'?'llegó a la Salida 2. Cerrar otro tercio.':`${zonFin[e.k]}. Resultado ${entR(s.r-SCP.spread/Math.abs(o.en-o.stop))} con el spread.`));
+  if(s.r!=null){o.r=s.r;o.fin=s.fin;o.por=s.ev[s.ev.length-1].k}}
+function zonScan(){return ZON.busy||(ZON.busy=(async()=>{try{
+    const[m,h]=await Promise.all([entVelas('15m',1,'XAUUSDT'),entVelas('1h',1,'XAUUSDT')]),X=zonPrep(m,h),n=X.B.length-1;if(n<500||X.q.length<200)throw new Error('faltan velas');
+    ZON.st=zonEval(X,n);let act=ZON.log.find(o=>o.r==null);if(act)await zonSeguir(act);
+    for(let i=500;i<=n;i++){const te=X.B[i].time+900;if(te<=ZON.hasta||te<ZON.desde)continue;act=ZON.log.find(o=>o.r==null);
+      const e=act||ZON.log.some(o=>te<=o.fin)?null:zonEval(X,i);if(e&&e.d){const o={te:e.te,d:e.d,en:e.px,stop:e.stop,z:e.zona[0],rec:Date.now()/1e3-e.te>1200?1:0};ZON.log.push(o);
+        const r=Math.abs(o.en-o.stop);zonAviso(o.te+'e',o.te,`${zonLado(o.d)} cerca de ${sc2(o.en)}. Stop a ${sc2(r)} USD de su entrada; salidas a ${sc2(2*r)}, ${sc2(4*r)} y ${sc2(7*r)} USD.`);await zonSeguir(o)}
+      ZON.hasta=te}
+    if(ZON.log.length>400)ZON.log=ZON.log.slice(-400);store.set('zon.log',ZON.log);store.set('zon.hasta',ZON.hasta);ZON.err=null
+  }catch(e){ZON.err=String(e.message||e)}ZON.busy=null;showZon()})())}
+function zonBorrar(){for(const l of ZON.lines)try{candles.removePriceLine(l)}catch{}ZON.lines=[]}
+function zonDibujar(){const s=ZON.st;if(!s)return;zonBorrar();regBorrar();const L=(price,color,title,lineStyle=0)=>ZON.lines.push(candles.createPriceLine({price,color,lineWidth:lineStyle?1:2,lineStyle,axisLabelVisible:true,title})),o=ZON.log.find(x=>x.r==null);
+  const cerca=[...new Set(s.Z)].sort((a,b)=>Math.abs(a-s.px)-Math.abs(b-s.px)),v=[];for(const p of cerca){if(v.every(q=>Math.abs(q-p)>.5*s.A4))v.push(p);if(v.length===6)break}
+  for(const p of v)L(p,cv('--mut'),p>s.px?'Resistencia':'Soporte',2);
+  if(o){const r=Math.abs(o.en-o.stop);L(o.en,cv('--blue'),'Entrada');L(o.be?o.en:o.stop,cv('--dn'),o.be?'Stop en la entrada':'Stop');[2,4,7].forEach((k,i)=>i>=(o.n||0)&&L(o.en+o.d*k*r,cv('--up'),'Salida '+(i+1)))}
+  toast(o?'Zonas y operación dibujadas':'Zonas dibujadas')}
+function zonVer(){if(S.sym==='XAUUSDT'){zonDibujar();$('#chart').scrollIntoView({behavior:'smooth'});return}
+  $('#sym').value='XAUUSDT';$('#go').click();let n=0;const w=setInterval(()=>{if(S.sym==='XAUUSDT'&&S.B&&S.B.length&&S.B[S.B.length-1].close>1000&&S.B[S.B.length-1].close<20000){clearInterval(w);zonDibujar();$('#chart').scrollIntoView({behavior:'smooth'})}else if(++n>40)clearInterval(w)},300)}
+function showZon(){const el=$('#zonbox');if(!el||el.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;const s=ZON.st,ab=[...el.querySelectorAll('details')].map(d=>d.open);
+  let h='<b>Oro 15m en soportes y resistencias</b> <span class="note">(solo práctica)</span>';
+  if(ZON.err)h+=`<p class="note dn">No se pudo leer el oro: ${esc(ZON.err)}. Se reintenta solo.</p>`;if(!s&&!ZON.err)h+='<p class="note">Leyendo 15m y 1h…</p>';
+  const o=ZON.log.find(x=>x.r==null),C=ZON.log.filter(x=>x.r!=null);
+  if(s){if(o){const r=Math.abs(o.en-o.stop),lote=.005*5000/(r*100);h+=`<div class="big ${cls(o.d)}" style="margin:6px 0">${zonLado(o.d)} abierta en papel</div><div class="kv"><div><span>Entrada</span><br><b>${sc2(o.en)}</b></div><div><span>Stop</span><br><b>${o.be?'en la entrada':sc2(o.stop)}</b></div><div><span>Va</span><br><b class="${cls(Math.sign(o.va||0))}">${entR(o.va||0)}</b></div></div>
+      <div class="note">Desde ${zonHora(o.te)}. Stop a ${sc2(r)} USD; Salidas a ${sc2(2*r)}, ${sc2(4*r)} y ${sc2(7*r)} USD de la entrada (un tercio en cada una). Con 0,5% de 5.000 USD serían ${Math.max(.01,Math.floor(lote*100)/100).toFixed(2).replace('.',',')} lotes. Precio de Binance: use las distancias, no los precios exactos.</div>`}
+    else{h+='<div class="big mut" style="margin:6px 0">Sin entrada: esperar</div>'}
+    const d=s.env||s.tend,P=(ok,t)=>`<div class="note"><b class="${ok?'up':'mut'}">${ok?'✔':'✖'}</b> ${t}</div>`,nom=d>0?'compra':'venta';
+    const cierra=!zonAbre(Math.floor(Date.now()/1e3));if(cierra)h+='<div class="note">El mercado del oro está cerrado ahora.</div>';
+    h+=P(s.tend,s.tend?`Tendencia de 1h ${s.tend>0?'alcista: solo compras':'bajista: solo ventas'}`:'1h sin tendencia clara')
+      +P(d&&s.zona.length,d?(s.zona.length?`Tocó ${d>0?'el soporte':'la resistencia'} de ${sc2(s.zona[0])}`:`Lejos de ${d>0?'un soporte':'una resistencia'} fuerte`):'Zona: primero falta una dirección')
+      +P(d&&s.ind===d,d?`Media, ADX (${Math.round(s.adx)}) y RSI (${Math.round(s.rsi)}) ${s.ind===d?`a favor de ${nom}`:`no confirman ${nom}`}`:'Media, ADX y RSI: primero falta una dirección')
+      +P(s.env&&s.env===s.tend,s.env?`Vela envolvente de ${s.env>0?'compra':'venta'}${s.env===s.tend?'':', contra la tendencia o sin ella'}`:'Sin vela envolvente en el último cierre')
+      +P(s.hora,`Horario: cierres de ${new Date(Date.UTC(2026,0,1,8)).toLocaleTimeString('es',{hour:'numeric',minute:'2-digit'})} a ${new Date(Date.UTC(2026,0,1,16,45)).toLocaleTimeString('es',{hour:'numeric',minute:'2-digit'})}, hora de su teléfono`)
+      +`<div class="note">Vela cerrada a las ${new Date(s.te*1e3).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}.</div><div class="row"><button id="zonver" style="flex:1">Ver zonas${o?' y operación':''} en el gráfico</button><button id="zonbor">Borrar</button></div>`}
+  const N=C.map(zonNet),g=N.filter(x=>x>0).length,tot=N.reduce((a,b)=>a+b,0);
+  h+=`<details style="margin-top:8px" ${ab[0]?'open':''}><summary>Registro en papel: ${C.length?`${g} ganada${g===1?'':'s'}, ${C.length-g} perdida${C.length-g===1?'':'s'}, ${entR(tot)}`:'sin operaciones cerradas todavía'}</summary>${C.slice(-30).reverse().map(x=>`<div class="note" style="margin-top:6px"><b class="${zonNet(x)>0?'up':'dn'}">${entR(zonNet(x))}</b> ${zonLado(x.d)} ${sc2(x.en)} · ${zonHora(x.te)}<br>${x.n?`Salida${x.n>1?'s':''} ${[1,2,3].slice(0,x.n).join(', ')}; `:''}${zonFin[x.por]||''}${x.rec?' · reconstruida':''}</div>`).join('')}
+    <p class="note">Cuenta desde el 25 de diciembre de 2026, con ${sc2(SCP.spread)} USD de spread (se cambia en la tarjeta de scalping). R es lo que se arriesga en cada operación. Abra la página al menos cada 10 días para no perder señales.</p></details>
+    <details style="margin-top:8px" ${ab[1]?'open':''}><summary>Qué tan confiable es</summary><div class="note" style="margin-top:6px">Adapta a 15m el método de Fernando: tendencia, soportes y resistencias, indicadores y vela envolvente. Las zonas y los valores exactos son reglas de esta página, no de él.
+    <br><br>Prueba con oro de 2004 a 2026 y un spread de 0,01%: <b>1.310 operaciones, 38% de acierto, promedio +0,16R, peor caída 28R, hasta 11 pérdidas seguidas</b>. Da unas 5 al mes.
+    <br><br><b>El último año no acompaña:</b> 2026 va en −0,04R de promedio, y con estos mismos precios de Binance dio −0,11R en 66 operaciones. Del 1 al 24 de diciembre perdió las 6 que dio. Son pocas para decidir. Por eso es solo práctica.</div></details>`;
+  el.innerHTML=h;const v=$('#zonver');if(v){v.onclick=zonVer;$('#zonbor').onclick=zonBorrar}}
+/* ---------- reglas del escáner (v30): cálculo ---------- */
+// BTC, retroceso de Fibonacci: giros de 8 velas por lado; el último tramo entre dos giros da los cuatro niveles
+const FIB_K=8,FIB_E=.786,FIB_S=1.05,FIB_T=.5,FIB_R=FIB_S-FIB_E;
+const fibNiv=(d,o,p)=>{const r=Math.abs(p-o),f=x=>p-d*x*r;return{en:f(FIB_E),stop:f(FIB_S),t1:f(FIB_T),t2:p}};
+function fibTramos(B,seg,k=FIB_K){const out=[];let lado=0,lp=0,li=-1,op=0,oi=-1;
+  for(let j=2*k;j<B.length;j++){const i=j-k;let mx=-1/0,mn=1/0;for(let q=i-k;q<=j;q++){mx=Math.max(mx,B[q].high);mn=Math.min(mn,B[q].low)}
+    for(const s of[1,-1]){const p=s>0?B[i].high:B[i].low;if(p!==(s>0?mx:mn))continue;
+      if(lado===s){if((p-lp)*s<=0)continue}else{oi=li;op=lp;lado=s}li=i;lp=p;if(oi<0)continue;
+      // si antes de confirmarse el giro ya tocó la entrada o pasó el extremo, no vale
+      const n=fibNiv(s,op,p);let ok=true;for(let q=i+1;q<=j;q++){const b=B[q];if(s>0?b.low<n.en||b.high>p:b.high>n.en||b.low<p){ok=false;break}}
+      if(ok)out.push({te:B[j].time+seg,d:s,o:op,to:B[oi].time,tp:B[i].time,...n})}}
+  return out}
+// recorrido con velas de 1m: espera la entrada, luego mitad en la Salida 1 y mitad en la Salida 2; si coinciden cuenta el stop
+function fibSigue(o,m,max){let en=null,s1=null,n=0;const ev=[],R=Math.abs(o.en-o.stop),g1=Math.abs(o.t1-o.en)/R,g2=Math.abs(o.t2-o.en)/R;let ult=o.en;
+  for(const b of m){if(b.time<o.te)continue;const con=o.d>0?b.low:b.high,fav=o.d>0?b.high:b.low,nueva=en==null;ult=b.close;
+    if(nueva){if(n++>=max)return{est:'vencida',fin:b.time,ev};if((o.en-con)*o.d>0){en=b.time;ev.push({k:'entro',t:b.time})}else{if((fav-o.t2)*o.d>0)return{est:'sefue',fin:b.time,ev};continue}}
+    if((o.stop-con)*o.d>=0){ev.push({k:'stop',t:b.time});return{est:'cerrada',te2:en,fin:b.time,r:s1!=null?(g1-1)/2:-1,s1,ev}}
+    if(!nueva){if(s1==null&&(fav-o.t1)*o.d>=0){s1=b.time;ev.push({k:'s1',t:b.time})}
+      if((fav-o.t2)*o.d>=0){ev.push({k:'s2',t:b.time});return{est:'cerrada',te2:en,fin:b.time,r:(g1+g2)/2,s1,s2:b.time,ev}}}}
+  const v=(ult-o.en)*o.d/R;return en!=null?{est:'abierta',te2:en,s1,va:s1!=null?(g1+v)/2:v,ev}:{est:'espera',ev}}
+// oro, envolvente de sesión: Londres 4:00-8:00 y Nueva York 8:30-16:00, hora de Nueva York (inicio aproximado, deducido)
+const envMin=t=>{const k=Math.floor(t/3600);if(!envMemo.has(k)){let h=0;for(const p of zonNY.formatToParts(k*3600e3))if(p.type==='hour')h=+p.value;envMemo.set(k,h)}return envMemo.get(k)*60+Math.floor(t%3600/60)},envMemo=new Map();
+const envSes=t=>{const m=envMin(t);return!zonAbre(t)?'':m>=510&&m<960?'Nueva York':m>=240&&m<480?'Londres':''};
+const envJunta=(m,seg)=>{const o=[];for(const x of m){const t=x.time-x.time%seg,u=o[o.length-1];if(u&&u.time===t){u.high=Math.max(u.high,x.high);u.low=Math.min(u.low,x.low);u.close=x.close}else o.push({time:t,open:x.open,high:x.high,low:x.low,close:x.close})}return o};
+// B: velas cerradas; envuelve el cuerpo anterior y cierra en el 30% extremo de su rango; stop 0,04% más allá del extremo de 3 velas
+function envSenal(B,i,seg){if(i<2)return null;const b=B[i],a=B[i-1],ses=envSes(b.time);if(!ses)return null;
+  const d=b.close>b.open&&a.close<a.open&&b.close>=a.open?1:b.close<b.open&&a.close>a.open&&b.close<=a.open?-1:0,rg=b.high-b.low;if(!d||!rg||(d>0?b.close-b.low:b.high-b.close)/rg<.7)return null;
+  const r=B.slice(i-2,i+1);return{te:b.time+seg,d,ses,stop:d>0?Math.min(...r.map(x=>x.low))*.9996:Math.max(...r.map(x=>x.high))*1.0004}}
+/* ---------- reglas del escáner (v30): práctica en papel ---------- */
+const REG_D=Date.UTC(2026,11,23)/1e3,REG={lines:[],min:-1,busy:null};
+const FIB={log:store.get('fib.log',[]),hasta:store.get('fib.hasta',{}),av:store.get('fib.av',0),m1:[],K:{'5m':{seg:300,max:1440},'15m':{seg:900,max:4320}}};
+const ENV={log:store.get('env.log',[]),hasta:store.get('env.hasta',{}),av:store.get('env.av',0),m1:[],K:{'4m':240,'15m':900}};
+const regNow=()=>Date.now()/1e3,regDesde=()=>Math.max(REG_D,Math.floor(regNow()/86400)*86400-6*86400),fibC=()=>+RET.cfg.spread||0,regN=x=>x.toLocaleString('es',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:'always'});
+const fibNet=o=>o.r-fibC()/Math.abs(o.en-o.stop),envNet=o=>o.r-SCP.spread/Math.abs(o.en-o.stop);
+// velas de 1m: la primera vez desde "ini"; después solo lo que falta. La última puede estar en curso y se marca con viva
+async function regM1(R,sym,ini){let a=R.m1;if(a.length&&a[0].time>ini)a=[];a=a.filter(x=>!x.viva&&x.time>=ini);let t=a.length?a[a.length-1].time+60:ini;
+  for(let v=0;v<20;v++){const r=await fetch(`${KL(sym)}&interval=1m&limit=1000&startTime=${t*1e3}`);if(!r.ok)throw new Error('Binance respondió '+r.status);const k=await r.json();for(const x of k)a.push({time:x[0]/1e3,open:+x[1],high:+x[2],low:+x[3],close:+x[4],viva:x[6]>=Date.now()});if(k.length<1000)break;t=k[k.length-1][0]/1e3+60}
+  return R.m1=a}
+const regAvisa=(R,o,k,t,msg)=>{o.av=o.av||{};if(o.av[k])return;o.av[k]=1;if(R.av&&regNow()-t<900)fire('PRÁCTICA, sin dinero real · '+msg)};
+const regGuarda=(R,n)=>{if(R.log.length>400){const ab=R.log.filter(o=>o.r==null&&!o.fin);R.log=R.log.filter(o=>o.fin).slice(-350).concat(ab).sort((a,b)=>a.te-b.te)}store.set(n+'.log',R.log);store.set(n+'.hasta',R.hasta)};
+async function fibScan(){const ini=regDesde(),viv=FIB.log.filter(o=>!o.fin),desde=Math.min(...viv.map(o=>o.te),...Object.keys(FIB.K).map(t=>Math.max(ini,FIB.hasta[t]||0)));
+  const m=await regM1(FIB,'BTCUSDT',desde-60),c=m.filter(x=>!x.viva);FIB.px=m.length?m[m.length-1].close:null;
+  for(const[tf,k]of Object.entries(FIB.K)){const slot=Math.floor(regNow()/k.seg);if(k.slot!==slot){const B=await entVelas(tf,1),T=fibTramos(B,k.seg),h=FIB.hasta[tf]||0;if(!B.length)continue;
+      for(const s of T)if(s.te>h&&s.te>=ini&&!FIB.log.some(o=>o.tf===tf&&o.te===s.te&&o.d===s.d))FIB.log.push({tf,...s,est:'espera',rec:regNow()-s.te>1200?1:0});
+      FIB.hasta[tf]=B[B.length-1].time+k.seg;k.slot=slot}}
+  for(const o of FIB.log){if(o.fin)continue;const r=fibSigue(o,c,FIB.K[o.tf].max),q=`BTC ${o.tf} Fibonacci: ${zonLado(o.d)} en ${regN(o.en)}`;Object.assign(o,{est:r.est,te2:r.te2,s1:r.s1,va:r.va});if(r.fin){o.fin=r.fin;o.r=r.r??null;o.s2=r.s2}
+    if(!r.fin&&r.est==='espera')regAvisa(FIB,o,'o',o.te,`${q}, orden en espera. Stop ${regN(o.stop)}; salidas ${regN(o.t1)} y ${regN(o.t2)}.`);
+    for(const e of r.ev)regAvisa(FIB,o,e.k,e.t,`${q}: `+({entro:'el precio llegó a la entrada.',s1:'llegó a la Salida 1. Cerrar la mitad.',s2:'llegó a la Salida 2.',stop:'tocó el stop.'})[e.k])}
+  FIB.log.sort((a,b)=>a.te-b.te);regGuarda(FIB,'fib')}
+async function envScan(){const ini=regDesde(),viv=ENV.log.filter(o=>!o.fin),desde=Math.min(...viv.map(o=>o.te),...Object.keys(ENV.K).map(t=>Math.max(ini,ENV.hasta[t]||0)));
+  const m=(await regM1(ENV,'XAUUSDT',desde-desde%900-3600)).filter(x=>zonAbre(x.time)),c=m.filter(x=>!x.viva);ENV.px=m.length?m[m.length-1].close:null;
+  const seg=o=>{const r=zonSigue(o,c),q=`ORO ${o.tf} envolvente: ${zonLado(o.d)} en ${regN(o.en)}`,R=Math.abs(o.en-o.stop);Object.assign(o,{n:r.n,be:r.be,va:r.va??null});if(r.r!=null){o.r=r.r;o.fin=r.fin;o.por=r.ev[r.ev.length-1].k}
+    regAvisa(ENV,o,'e',o.te,`${q}. Stop a ${sc2(R)} USD; salidas a ${sc2(2*R)}, ${sc2(4*R)} y ${sc2(7*R)} USD de su entrada.`);
+    for(const e of r.ev)regAvisa(ENV,o,e.k,e.t,`${q}: `+(e.k==='be'?'avanzó 1,8 veces el riesgo. Mover el stop a la entrada.':e.k==='s1'?'llegó a la Salida 1. Cerrar un tercio.':e.k==='s2'?'llegó a la Salida 2. Cerrar otro tercio.':zonFin[e.k]+'.'))};
+  for(const o of ENV.log)if(!o.fin)seg(o);
+  let k15=null;for(const[tf,sg]of Object.entries(ENV.K)){const h=ENV.hasta[tf]||0,lim=c.length?c[c.length-1].time+60:0,B=envJunta(c,sg).filter(b=>b.time+sg<=lim);
+    for(let i=2;i<B.length;i++){const te=B[i].time+sg;if(te<=h||te<ini)continue;const s=envSenal(B,i,sg);
+      if(s&&!ENV.log.some(o=>o.tf===tf&&o.d===s.d&&o.ses===s.ses&&(!o.fin||s.te<=o.fin))){const x=m.find(b=>b.time>=te);
+        // la entrada es la apertura de la vela siguiente; si Binance todavía no la publica se espera a la próxima revisión
+        if(!x)break;const o={tf,...s,en:x.open,rec:regNow()-te>1200?1:0};if((o.en-o.stop)*o.d>0){k15=k15||await entVelas('15m',1,'XAUUSDT');const cl=k15.filter(b=>b.time+900<=te&&zonAbre(b.time)).map(b=>b.close),md=n=>cl.slice(-n).reduce((a,b)=>a+b,0)/n;
+          if(cl.length>=50)o.t15=Math.sign(md(8)-md(50));ENV.log.push(o);seg(o)}}
+      ENV.hasta[tf]=te}}
+  ENV.log.sort((a,b)=>a.te-b.te);regGuarda(ENV,'env')}
+function regScan(){return REG.busy||(REG.busy=(async()=>{for(const[R,f,s]of[[FIB,fibScan,showFib],[ENV,envScan,showEnv]]){try{await f();R.ok=1;R.err=null}catch(e){R.err=String(e.message||e)}s()}REG.busy=null})())}
+function regBorrar(){for(const l of REG.lines)try{candles.removePriceLine(l)}catch{}REG.lines=[];REG.sym=null}
+function regDibujar(o,oro){regBorrar();zonBorrar();REG.sym=S.sym;const L=(price,color,title,lineStyle=0)=>REG.lines.push(candles.createPriceLine({price,color,lineWidth:lineStyle?1:2,lineStyle,axisLabelVisible:true,title}));
+  L(o.en,cv('--blue'),'Entrada '+o.tf);if(oro){const r=Math.abs(o.en-o.stop);L(o.be?o.en:o.stop,cv('--dn'),o.be?'Stop en la entrada':'Stop');[2,4,7].forEach((k,i)=>i>=(o.n||0)&&L(o.en+o.d*k*r,cv('--up'),'Salida '+(i+1)))}
+  else{L(o.stop,cv('--dn'),'Stop');L(o.t1,cv('--up'),'Salida 1 · 50%');L(o.t2,cv('--up'),'Salida 2');L(o.o,cv('--mut'),o.d>0?'Mínimo del tramo':'Máximo del tramo',2)}toast('Operación dibujada')}
+function regVer(o,oro){const sym=oro?'XAUUSDT':'BTCUSDT',ir=()=>{regDibujar(o,oro);$('#chart').scrollIntoView({behavior:'smooth'})};if(S.sym===sym){ir();return}
+  $('#sym').value=sym;$('#go').click();let n=0;const ok=()=>{const p=S.B&&S.B.length&&S.B[S.B.length-1].close;return S.sym===sym&&p&&Math.abs(p/o.en-1)<.2},w=setInterval(()=>{if(ok()){clearInterval(w);ir()}else if(++n>40)clearInterval(w)},300)}
+const regKv=a=>`<div class="kv">${a.map(([k,v,c])=>`<div><span>${k}</span><br><b class="${c||''}">${v}</b></div>`).join('')}</div>`;
+function regPie(R,net,desc,confia,ab){const C=R.log.filter(o=>o.r!=null&&o.fin),N=C.map(net),g=N.filter(x=>x>0).length,t=N.reduce((a,b)=>a+b,0);
+  return`<label class="note" style="display:block;margin-top:8px"><input type="checkbox" class="regav" ${R.av?'checked':''}> Avisarme aquí y por Telegram (son varias al día)</label>
+    <details style="margin-top:8px" ${ab[0]?'open':''}><summary>Registro en papel: ${C.length?`${g} ganada${g===1?'':'s'}, ${C.length-g} perdida${C.length-g===1?'':'s'}, ${entR(t)}`:'sin operaciones cerradas todavía'}</summary>${R.log.filter(o=>o.fin).slice(-30).reverse().map(desc).join('')}
+    <p class="note">Cuenta desde el 23 de diciembre de 2026, con el spread ya descontado. R es lo que se arriesga en cada operación. Las reconstruidas ocurrieron con la página cerrada. Abra la página al menos cada 6 días para no perder señales.</p></details>
+    <details style="margin-top:8px" ${ab[1]?'open':''}><summary>Cómo funciona y qué tan confiable es</summary><div class="note" style="margin-top:6px">${confia}</div></details>`}
+function regPinta(id,R,html){const el=$(id);if(!el)return;const ab=[...el.querySelectorAll('details')].map(d=>d.open);el.innerHTML=html(ab);const c=el.querySelector('.regav');if(c)c.onchange=()=>{R.av=c.checked?1:0;store.set(R===FIB?'fib.av':'env.av',R.av)};
+  el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{const o=R.log.find(x=>x.tf+x.te+x.d===b.dataset.ver);if(o)regVer(o,R===ENV)});el.querySelectorAll('.regbor').forEach(b=>b.onclick=regBorrar)}
+const regBot=o=>`<div class="row"><button data-ver="${o.tf+o.te+o.d}" style="flex:1">Ver en el gráfico</button><button class="regbor">Borrar</button></div>`;
+const regErr=(R,q)=>R.err?`<p class="note dn">No se pudo leer ${q}: ${esc(R.err)}. Se reintenta solo.</p>`:R.ok?'':'<p class="note">Leyendo velas…</p>';
+function showFib(){regPinta('#fibbox',FIB,ab=>{let h='<b>BTC: retroceso de Fibonacci</b> <span class="note">(regla del escáner, solo práctica)</span><p class="note" style="margin:6px 0"><b class="dn">En mi prueba pierde</b>: −0,30R por operación en 15m y −0,52R en 5m con su spread.</p>'+regErr(FIB,'BTC');
+  if(FIB.ok)for(const tf of['15m','5m']){const V=FIB.log.filter(o=>o.tf===tf&&!o.fin),o=V.filter(x=>x.est==='abierta').pop()||V.sort((a,b)=>Math.abs(a.en-FIB.px)-Math.abs(b.en-FIB.px))[0];h+=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px"><b>${tf}</b> `;
+    if(!o){h+='<span class="mut">Sin tramo válido: esperar</span></div>';continue}const R=Math.abs(o.en-o.stop),pc=fibC()/R,ab1=o.est==='abierta';
+    h+=`<b class="${cls(o.d)}">${zonLado(o.d)} ${ab1?'abierta en papel':'en espera'}</b>${regKv([['Entrada (78,6%)',regN(o.en)],['Stop',regN(o.stop)],['Salida 1 (mitad)',regN(o.t1)],['Salida 2',regN(o.t2)],...(ab1?[['Va',entR(o.va||0),cls(Math.sign(o.va||0))]]:[['Precio ahora',regN(FIB.px)]])])}
+      <div class="note">Tramo de ${regN(o.o)} (${zonHora(o.to)}) a ${regN(o.t2)} (${zonHora(o.tp)}). ${ab1?`Entró ${zonHora(o.te2)}${o.s1?' y ya llegó a la Salida 1':''}.`:`Solo entra si el precio ${o.d>0?'baja':'sube'} hasta la entrada.`}</div>
+      <div class="note ${pc>.15?'dn':''}">Su spread de ${regN(fibC())} USD es el ${Math.round(pc*100)}% de lo que arriesga${pc>.15?': sale muy cara.':'.'}</div>${V.length>1?`<div class="note">Hay ${V.length-1} más en seguimiento.</div>`:''}${regBot(o)}</div>`}
+  const E={sefue:'se fue sin tocar la entrada',vencida:'venció sin tocar la entrada'};
+  return h+(FIB.ok?regPie(FIB,fibNet,o=>`<div class="note" style="margin-top:6px"><b class="${o.r==null?'mut':fibNet(o)>0?'up':'dn'}">${o.r==null?'No entró':entR(fibNet(o))}</b> ${o.tf} ${zonLado(o.d)} ${regN(o.en)} · ${zonHora(o.te2||o.te)}<br>${o.r==null?E[o.est]:o.s2?'llegó a la Salida 2':o.s1?'Salida 1 y luego stop':'tocó el stop'}${o.rec?' · reconstruida':''}</div>`,
+    `Es la fórmula del escáner Theorer, sacada de su captura de BTC del 26 de diciembre. Toma el último tramo entre un mínimo y un máximo (o al revés). La entrada es cuando el precio devuelve el 78,6%, el stop queda un 5% del tramo más allá del inicio, la Salida 1 es la mitad y la Salida 2 es el extremo. El tamaño de los giros (8 velas por lado) lo deduje.
+    <br><br><b>Prueba en BTC de 2020 a 2026, con spread de 0,095%:</b><br>5m: 15.563 operaciones, 47% llega a la Salida 1, 24% a la Salida 2, promedio −0,52R.<br>15m: 5.142 operaciones, 48% y 24%, promedio −0,30R.<br><br>Acierta lo mismo que entrar al azar, y el spread la vuelve perdedora. No la use con dinero real.`,ab):'')})}
+function showEnv(){regPinta('#envbox',ENV,ab=>{let h='<b>Oro: envolvente de sesión</b> <span class="note">(regla del escáner, solo práctica)</span><p class="note" style="margin:6px 0"><b class="dn">En mi prueba pierde</b>: −0,06R por operación en 15m y −0,08R en 4m. <b>No se sabe cómo elige el escáner el lado</b>, así que aquí salen compras y ventas.</p>'+regErr(ENV,'el oro');
+  if(ENV.ok){const t=Math.floor(regNow()),ses=envSes(t);h+=`<div class="note">${!zonAbre(t)?'El mercado del oro está cerrado ahora.':ses?`Sesión de ${ses}: buscando.`:'Fuera de sesión: no busca señales.'}</div>`;
+    for(const tf of['15m','4m']){const V=ENV.log.filter(o=>o.tf===tf&&!o.fin);h+=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px"><b>${tf}</b> `;if(!V.length){h+='<span class="mut">Sin entrada: esperar</span></div>';continue}
+      for(const o of V.slice(-2).reverse()){const R=Math.abs(o.en-o.stop);h+=`<div style="margin-top:4px"><b class="${cls(o.d)}">${zonLado(o.d)} abierta en papel</b>${regKv([['Entrada',regN(o.en)],['Stop',o.be?'en la entrada':regN(o.stop)],['Salidas (un tercio)',[2,4,7].map(k=>sc2(k*R)).join(' / ')+' USD'],['Va',entR(o.va||0),cls(Math.sign(o.va||0))]])}
+        <div class="note">${o.ses}, ${zonHora(o.te)}. ${o.t15?`Va ${o.t15===o.d?'a favor':'en contra'} de la tendencia de 15m. `:''}Precio de Binance: use las distancias, no los precios exactos.</div>${regBot(o)}</div>`}h+='</div>'}}
+  return h+(ENV.ok?regPie(ENV,envNet,o=>`<div class="note" style="margin-top:6px"><b class="${envNet(o)>0?'up':'dn'}">${entR(envNet(o))}</b> ${o.tf} ${zonLado(o.d)} ${regN(o.en)} · ${zonHora(o.te)}<br>${o.ses}${o.n?`, Salida${o.n>1?'s':''} ${[1,2,3].slice(0,o.n).join(', ')}`:''}; ${zonFin[o.por]||''}${o.rec?' · reconstruida':''}</div>`,
+    `Imita al escáner Caveman de los videos de Fernando. Busca la primera vela fuerte de la sesión que envuelve a la anterior y cierra en el 30% extremo de su rango. Entra al abrir la vela siguiente. Stop un poco más allá del extremo de 3 velas, a la entrada en 1,8R, y salidas a 2, 4 y 7 veces el riesgo.
+    <br><br>Es una deducción: reprodujo 6 de las 8 alertas de los videos. El inicio de cada sesión es aproximado. Mientras hay una operación abierta de un lado, no abre otra igual en esa sesión.
+    <br><br><b>Prueba en oro de 2020 a 2026, con spread de 0,01%:</b><br>4m: 17.605 operaciones, 32% llega a la Salida 1, promedio −0,08R.<br>15m: 7.512 operaciones, 32%, promedio −0,06R.<br><br>No la use con dinero real.`,ab):'')})}
+$('#t-sig').insertAdjacentHTML('afterbegin','<div class="card" id="fibbox"></div><div class="card" id="envbox"></div><div class="card" id="zonbox"></div><div class="card" id="entbox"></div><div class="card" id="scpbox"></div><div class="card" id="retbox"></div>');showRet();showEnt();setTimeout(entScan,2500);showScp();setTimeout(scpScan,4000);showInv();setTimeout(invScan,6000);showZon();setTimeout(zonScan,3200);showFib();showEnv();setTimeout(regScan,1800);setInterval(()=>{const m=Math.floor(Date.now()/6e4);if(m!==REG.min&&Date.now()%6e4>4e3){REG.min=m;regScan()}if(REG.lines.length&&S.sym!==REG.sym)regBorrar()},3000);
 setTimeout(retScan,1500);
-setInterval(()=>{const s5=Math.floor(Date.now()/300e3);if(s5!==SCP.slot&&Date.now()%300e3>6e3){SCP.slot=s5;scpScan();invScan()}
+setInterval(()=>{const s5=Math.floor(Date.now()/300e3);if(s5!==SCP.slot&&Date.now()%300e3>6e3){SCP.slot=s5;scpScan();invScan();zonScan()}if(ZON.lines.length&&S.sym!=='XAUUSDT')zonBorrar();
 const sl=Math.floor(Date.now()/900e3);if(sl!==RET.slot&&Date.now()%900e3>8e3){RET.slot=sl;retScan();entScan()}},15000);
 }
 </script>
